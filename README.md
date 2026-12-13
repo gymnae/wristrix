@@ -120,7 +120,12 @@ Apple doesn't let a message open a watch app. What works, from simple to comfort
 1. **Your Matrix app notifies, Wristrix answers.** Keep the notifications of your usual Matrix app. The Pebble app shows
    them on the watch by itself. To answer, open Wristrix: the new message is in front, one press and you speak. Put
    Wristrix on a long press of a button (on the watch: Settings → Quick Launch), then you need no menu.
-2. **Answer inside the notification.** The watch app brings a Pebble plugin that shows its own notification on the watch
+2. **A shortcut opens Wristrix for every message** (iOS 27, not tested yet). In Apple's Shortcuts app, make an automation
+   that starts when a notification from your Matrix app arrives, with the action **Launch Watch App on Watch** of the
+   Pebble app, and choose Wristrix. Allow it to run without asking and while the iPhone is locked. Then mute your Matrix app
+   in the Pebble app's notification settings, or its notification covers the chat. Wristrix also opens when you are using
+   another watch app.
+3. **Answer inside the notification.** The watch app brings a Pebble plugin that shows its own notification on the watch
    with voice reply, quick replies and reactions. Plugins only run while something uses them: choose a watchface that can
    show plugin data and let it show **Unread Matrix messages**. Then mute your Matrix app in the Pebble app's notification
    settings. That only silences the watch, not the iPhone. iOS may delay or stop the plugin, so try it for a few days
