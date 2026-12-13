@@ -2,7 +2,7 @@
 
 // One conversation. One message is always selected, at first the newest. Up and Down go from message to
 // message, and through the text of a long one. Select answers: it listens at once on the newest message
-// and shows what can be done with an older one. Down on the newest message has the reactions.
+// and shows what can be done with an older one, or with any when held. Down on the newest goes to the list.
 //
 // On a rectangular screen the messages are one long page. On a round one text has to follow the edge, so
 // they are put on pages: as many whole messages as fit, and long ones on several pages.
@@ -296,13 +296,11 @@ static void prv_icon_mic(GContext *ctx, GPoint c, int u) {
   graphics_draw_line(ctx, GPoint(c.x - u / 2, c.y + u + 4), GPoint(c.x + u / 2, c.y + u + 4));
 }
 
-static void prv_icon_smile(GContext *ctx, GPoint c, int u) {
-  graphics_draw_circle(ctx, c, u + 1);
-  graphics_fill_circle(ctx, GPoint(c.x - u / 3 - 1, c.y - u / 3), 1);
-  graphics_fill_circle(ctx, GPoint(c.x + u / 3 + 1, c.y - u / 3), 1);
-  const int r = u * 5 / 8;
-  graphics_draw_arc(ctx, GRect(c.x - r, c.y - r, 2 * r + 1, 2 * r + 1), GOvalScaleModeFitCircle, DEG_TO_TRIGANGLE(110),
-                    DEG_TO_TRIGANGLE(250));
+static void prv_icon_list(GContext *ctx, GPoint c, int u) {
+  const int w = BIG ? 2 : 1, gap = u * 2 / 3 + 1;
+  for (int i = -1; i <= 1; i++) {
+    graphics_fill_rect(ctx, GRect(c.x - u, c.y + i * gap - w / 2, 2 * u + 1, w), 0, GCornerNone);
+  }
 }
 
 static void prv_icon_arrow(GContext *ctx, GPoint c, int u, int direction) {
@@ -364,13 +362,11 @@ static void prv_draw_frame(Layer *layer, GContext *ctx) {
 #if defined(PBL_ROUND)
     graphics_context_set_fill_color(ctx, ACCENT);
     graphics_fill_circle(ctx, down, 10);
-    graphics_context_set_stroke_color(ctx, GColorWhite);
     graphics_context_set_fill_color(ctx, GColorWhite);
 #else
     prv_draw_hint(ctx, GPoint(select.x, down.y), r);
 #endif
-    graphics_context_set_stroke_width(ctx, 1);
-    prv_icon_smile(ctx, down, PBL_IF_ROUND_ELSE(6, u));
+    prv_icon_list(ctx, down, PBL_IF_ROUND_ELSE(5, u));
   }
 }
 
@@ -498,6 +494,14 @@ static void prv_select(ClickRecognizerRef ref, void *context) {
   }
 }
 
+static void prv_hold(ClickRecognizerRef ref, void *context) {
+  activity();
+  if (s_chat.count && !prv_too_soon()) {
+    vibes_short_pulse();
+    prv_actions();
+  }
+}
+
 static void prv_up(ClickRecognizerRef ref, void *context) {
   activity();
   if (!s_chat.count || prv_too_soon()) {
@@ -519,7 +523,14 @@ static void prv_go_down(bool repeating) {
     prv_choose(s_selected + 1, s_selected, true);
     prv_show_selected(false, true);
   } else if (!repeating) {
-    prv_actions();
+    stay();  // in the app, also when a message opened it
+    comm_command(CMD_READ, s_chat.id);
+    for (int i = 0; i < g_model.count; i++) {
+      if (g_model.chats[i].id == s_chat.id) {
+        g_model.chats[i].flags &= ~FLAG_UNREAD;
+      }
+    }
+    window_stack_pop(true);
   }
 }
 
@@ -544,6 +555,7 @@ static void prv_back(ClickRecognizerRef ref, void *context) {
 
 static void prv_clicks(void *context) {
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_select);
+  window_long_click_subscribe(BUTTON_ID_SELECT, 500, prv_hold, NULL);
   window_single_repeating_click_subscribe(BUTTON_ID_UP, 250, prv_up);
   window_single_repeating_click_subscribe(BUTTON_ID_DOWN, 250, prv_down);
   window_single_click_subscribe(BUTTON_ID_BACK, prv_back);

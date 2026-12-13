@@ -87,7 +87,8 @@ watch.
 ### On the watch
 
 The list starts with your favourites (chats you marked as favourite in your Matrix app), then come the 20 most recent
-chats.
+chats. Chats you muted or gave low priority in your Matrix app are left out and don't notify, but **New message** still finds
+them by name. Chats that only notify about mentions stay.
 
 **Write to somebody:** go up to **New message**, say a name, choose the person, speak. It finds your chats and everyone
 in your groups, and starts a new encrypted chat if you have none with that person yet.
@@ -96,9 +97,9 @@ in your groups, and starts a new encrypted chat if you have none with that perso
 
 | Button | On the newest message | On an older one |
 |---|---|---|
-| Select | Speak a reply | Answer or react to this message |
+| Select | Speak a reply. Held: reactions and quick replies | Answer or react to this message |
 | Up | Go to older messages | |
-| Down | Reactions and quick replies | Go to newer messages |
+| Down | Back to the list of chats | Go to newer messages |
 
 A chat shows its last 20 messages (12 on the Pebble 2 Duo). On a watch with a touchscreen you can also tap a message to
 answer or react to it, drag to scroll, and swipe right to go back.
