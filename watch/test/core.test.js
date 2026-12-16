@@ -173,6 +173,10 @@ test('marks favourites and leaves out what does not fit on a small watch', () =>
   const many = Object.assign({}, chat, { messages: Array.from({ length: 20 }, (_, i) => ({ id: i, sender: 'B', text: 'x', at: 0 })) });
   assert.equal(P.encodeChat(many, false, 12)[1].Count, 12);
   assert.equal(P.encodeChat(many, false)[1].Count, 20);
+  const long = Object.assign({}, chat, { messages: many.messages.map(m => Object.assign({}, m, { text: 'x'.repeat(700) })) });
+  const sent = P.encodeChat(long, false, 12).slice(1);
+  assert.equal(sent[0].Count, 8);  // 4800 bytes
+  assert.ok(sent.at(-1).Text.startsWith('19\x1f'));
 });
 
 test('remembers what was read until the bridge knows', async () => {

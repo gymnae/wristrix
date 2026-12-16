@@ -132,7 +132,7 @@ The watch feels only one finger, so there is no pinching.
 | Up | Older messages |
 | Down | Newer messages, after the newest back to the list of chats |
 
-A chat shows its last 20 messages (12 on the Pebble 2 Duo). On a watch with a touchscreen you can also double-tap a
+A chat shows its last 20 messages (up to 12 on the Pebble 2 Duo). On a watch with a touchscreen you can also double-tap a
 message for the reply menu, drag to scroll, and swipe right to go back. One tap only selects, as a tap also lights the
 screen. In the reply menu, too, a double tap chooses.
 

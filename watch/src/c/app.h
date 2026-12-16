@@ -10,6 +10,7 @@
 #define DETAIL_LEN 64
 #define MAX_CHATS 30     // favourites and the 20 most recent
 #define MAX_MESSAGES PBL_IF_COLOR_ELSE(20, 12)  // the watches with colour have twice the memory, see index.js
+#define TEXTS_LEN PBL_IF_COLOR_ELSE(MAX_MESSAGES * TEXT_LEN, 4800)  // all texts of a chat, see protocol.js
 #define MAX_FOUND 8
 #define MAX_OPTIONS 10
 
@@ -62,7 +63,7 @@ typedef struct {
   uint8_t pic_w, pic_h;  // 0 = no picture
   uint32_t at;
   char sender[SENDER_LEN];
-  char text[TEXT_LEN];
+  uint16_t text;  // where it begins in texts, see message_text()
 } Message;
 
 typedef struct {
@@ -71,7 +72,12 @@ typedef struct {
   char name[NAME_LEN];
   int count;
   Message messages[MAX_MESSAGES];
+  char texts[TEXTS_LEN];  // one after the other, as most are short
 } Conversation;
+
+static inline const char *message_text(const Conversation *c, int i) {
+  return c->texts + c->messages[i].text;
+}
 
 typedef struct {
   int count;

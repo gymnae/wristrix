@@ -112,16 +112,16 @@ static GRect prv_line(int16_t y, int16_t h) {
 
 static int16_t prv_height(int i, int16_t in_page, bool active) {
   const int16_t before = prv_head_h() + prv_picture_h(i);
-  if (!s_chat.messages[i].text[0] && s_chat.messages[i].pic_h) {
+  if (!message_text(&s_chat, i)[0] && s_chat.messages[i].pic_h) {
     return before;
   }
   const int16_t line_h = active ? look()->active_h : look()->text_h;
-  if (rich_is(s_chat.messages[i].text)) {
-    return before + rich_height(s_chat.messages[i].text, active ? look()->active : look()->text, line_h, in_page + before, prv_line) + line_h / 5;
+  if (rich_is(message_text(&s_chat, i))) {
+    return before + rich_height(message_text(&s_chat, i), active ? look()->active : look()->text, line_h, in_page + before, prv_line) + line_h / 5;
   }
   GTextAttributes *flow = prv_flow(in_page + before);
   const GSize size = graphics_text_layout_get_content_size_with_attributes(
-    s_chat.messages[i].text, fonts_get_system_font(active ? look()->active : look()->text), prv_text_box(0, 3000), GTextOverflowModeWordWrap,
+    message_text(&s_chat, i), fonts_get_system_font(active ? look()->active : look()->text), prv_text_box(0, 3000), GTextOverflowModeWordWrap,
     GTextAlignmentLeft, flow);
   if (flow) {
     graphics_text_attributes_destroy(flow);
@@ -531,6 +531,7 @@ static void prv_draw_picture(GContext *ctx, const Message *m, int16_t y) {
 
 static void prv_draw_message(GContext *ctx, const Layer *layer, int i) {
   const Message *m = &s_chat.messages[i];
+  const char *text = message_text(&s_chat, i);
   const bool own = m->flags & FLAG_OWN, selected = i == s_selected;
   const int16_t y = s_tops[i], head = prv_head_h();
   char line[SENDER_LEN + 16], when[12];
@@ -568,18 +569,18 @@ static void prv_draw_message(GContext *ctx, const Layer *layer, int i) {
   if (m->pic_h) {
     prv_draw_picture(ctx, m, y + head + 3);
   }
-  if (!m->text[0]) {
+  if (!text[0]) {
     return;
   }
   const int16_t before = head + prv_picture_h(i);
   graphics_context_set_text_color(ctx, colours()->text);
-  if (rich_is(m->text)) {
-    rich_draw(ctx, layer, m->text, selected ? look()->active : look()->text, selected ? look()->active_h : look()->text_h, y + before, prv_line,
+  if (rich_is(text)) {
+    rich_draw(ctx, layer, text, selected ? look()->active : look()->text, selected ? look()->active_h : look()->text_h, y + before, prv_line,
               HEAD_H, HEAD_H + VIEW_H);
     return;
   }
   GTextAttributes *flow = prv_flow(y % VIEW_H + before);
-  graphics_draw_text(ctx, m->text, fonts_get_system_font(selected ? look()->active : look()->text), prv_text_box(y + before - 2, s_heights[i] + look()->active_h),
+  graphics_draw_text(ctx, text, fonts_get_system_font(selected ? look()->active : look()->text), prv_text_box(y + before - 2, s_heights[i] + look()->active_h),
                      GTextOverflowModeWordWrap, GTextAlignmentLeft, flow);
   if (flow) {
     graphics_text_attributes_destroy(flow);

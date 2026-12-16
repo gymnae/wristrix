@@ -8,14 +8,14 @@ enum { BOLD = 1 << 1, ITALIC = 1 << 2, STRIKE = 1 << 3, UNDERLINE = 1 << 4, CODE
 #define HANG 8          // the next lines of this paragraph begin here
 #define PIECE 60        // wider words are kept in pieces, so that one fits even where a round screen is narrow
 #define INDENT 9        // of quotes and lines of code, with a bar in front
-#define KEPT 4          // texts whose words have been measured
+#define KEPT PBL_IF_COLOR_ELSE(4, 2)  // texts whose words have been measured
 
 typedef struct {
   uint16_t at;
   uint8_t length, w;
   uint8_t style;
-  uint8_t spaces;       // before it
-  uint8_t breaks : 4;   // line breaks before it
+  uint8_t spaces : 4;   // before it
+  uint8_t breaks : 2;   // line breaks before it
   uint8_t hang : 1;
 } Word;
 
@@ -80,7 +80,7 @@ static int prv_split(const char *text, GFont font, Word *words) {
       hang = true;
       p++;
     } else if (*p == '\n') {
-      breaks += breaks < 15;
+      breaks += breaks < 3;
       spaces = 0;
       p++;
     } else if (*p == ' ') {
