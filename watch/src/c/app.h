@@ -144,6 +144,17 @@ int16_t look_header_height(void);
 void look_setup_menu(MenuLayer *menu, Window *window);
 void look_colour_menu(MenuLayer *menu, Window *window);
 int16_t round_inset(int16_t top, int16_t bottom);  // how far the edge of the screen reaches in, in screen coordinates
+int16_t round_inset_in(int16_t margin, int16_t top, int16_t bottom);  // the same for a circle smaller by margin
+
+// --- rich.c: messages with formatting ---
+// Where a line of text goes that should be at y: lower if there is no room for it, and as wide as the screen is there
+typedef GRect Box;  // GRect( is a macro
+typedef Box (*RichLine)(int16_t y, int16_t h);
+bool rich_is(const char *text);  // false: plain text, which the system draws better
+int16_t rich_height(const char *text, const char *font, int16_t line_h, int16_t y, RichLine line);
+// Only what is on the screen between top and bottom
+void rich_draw(GContext *ctx, const Layer *layer, const char *text, const char *font, int16_t line_h, int16_t y, RichLine line, int16_t top, int16_t bottom);
+void rich_forget(void);  // the texts have changed
 
 // --- comm.c ---
 void comm_init(void);

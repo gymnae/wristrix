@@ -122,6 +122,16 @@ test('long texts are cut at characters and split into small messages', () => {
   assert.ok(!records[0].includes('�'));
 });
 
+test('passes on formatting, and only its marks', () => {
+  const of = (m, box) => P.encodeChat(Object.assign({}, chat, { messages: [Object.assign({ id: 1, sender: 'B', at: 0 }, m)] }), false, 20, box)[1].Text.split('\x1f')[4];
+  const box = { w: 100, h: 100 };
+  assert.equal(of({ text: 'a b', rich: '\x01a\x01 \x1eb\x1f' }), '\x01a\x01 b');
+  assert.equal(of({ text: '\x01a' }), 'a');
+  assert.equal(of({ text: 'a b', rich: 'a \x03b', reactions: '👍' }), 'a \x03b\x03 [👍]');
+  assert.equal(of({ text: 'Photo: a', rich: '\x01a', picture: { w: 9, h: 9, caption: 'a' } }, box), '\x01a');
+  assert.equal(of({ text: 'Photo: a', rich: '\x01a', picture: { w: 9, h: 9, caption: 'a' } }), 'Photo: a');
+});
+
 test('finds people, answers one message and passes on the text size', async () => {
   const t = setup({
     'GET find?q=Clara%20S&latin=1': [200, { found: [{ id: 9, name: 'Clara', detail: 'New chat · @clara:x' }] }],
