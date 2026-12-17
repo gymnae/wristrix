@@ -22,7 +22,8 @@ node --test --test-name-pattern 'pattern' watch/test/core.test.js
 
 Everything else needs Docker (see the scripts' header comments for usage):
 
-- `test/run.sh [oidc|synapse|sso|all]` — integration tests (`TestBridge`, `TestDelegated`, `TestPeople`, `TestDeviceCheck`)
+- `test/run.sh [oidc|synapse|sso|all]` — integration tests (`TestBridge`, `TestDelegated`, `TestPeople`, `TestGroups`,
+  `TestDeviceCheck`)
   against real homeservers (Continuwuity/Synapse, optionally behind Dex). Without `TEST_HOMESERVER` these tests skip, so
   a plain `go test` only runs unit tests. Extra args go to the test binary, e.g. `test/run.sh -test.run TestPeople`.
 - `test/run.sh demo` — keeps a pretend world (`demo_test.go`, `TEST_DEMO`) at `http://demo:8080`; then

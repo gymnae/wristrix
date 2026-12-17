@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -40,6 +41,9 @@ type Account struct {
 	sent      map[string]error                    // results that arrived before anybody waited
 	closeOnce sync.Once
 	check     *deviceCheck
+
+	alerting sync.Mutex   // one alert at a time, as each decides whether the next one is due
+	hushedAt atomic.Int64 // when a message last came in without a notification, see hushed
 }
 
 func (b *Bridge) dbPath(user id.UserID) string {
@@ -192,7 +196,7 @@ func (a *Account) onSync(sync *jsoncmd.SyncComplete) {
 			a.waitForKey(n.Event)
 			continue
 		}
-		a.alert(ctx, n.Event, false)
+		a.alert(ctx, n.Event, false, n.Highlight)
 	}
 	for roomID, room := range sync.Rooms {
 		if len(room.Timeline) == 0 && !room.DismissNotifications {
@@ -226,7 +230,7 @@ func (a *Account) waitForKey(evt *database.Event) {
 		a.mu.Lock()
 		delete(a.waiting, evt.RowID)
 		a.mu.Unlock()
-		a.alert(a.ctx(context.Background()), evt, false)
+		a.alert(a.ctx(context.Background()), evt, false, false)
 	})
 }
 
@@ -237,7 +241,7 @@ func (a *Account) onDecrypted(e *jsoncmd.EventsDecrypted) {
 		delete(a.waiting, evt.RowID)
 		a.mu.Unlock()
 		if ok && timer.Stop() {
-			a.alert(a.ctx(context.Background()), evt, false)
+			a.alert(a.ctx(context.Background()), evt, false, evt.UnreadType.Is(database.UnreadTypeHighlight))
 		}
 	}
 	if handle, err := a.b.store.chatHandle(a.User, e.RoomID); err == nil {
@@ -269,18 +273,52 @@ func (a *Account) catchUp(ctx context.Context) {
 		if err != nil || evt == nil || evt.Sender == a.User {
 			continue
 		}
-		a.alert(ctx, evt, true)
+		a.alert(ctx, evt, true, r.UnreadHighlights > 0) // the mention may be an earlier message
 	}
 }
 
-// alert queues a notification for every way this person can be reached.
-func (a *Account) alert(ctx context.Context, evt *database.Event, catchup bool) {
+// groupPause is how long a group stays quiet after a notification, unless somebody reads it earlier.
+const groupPause = 5 * time.Minute
+
+// hushed says whether a message comes in without a notification, as the person wants it for groups. The chat
+// still shows it as unread. A mention, or a keyword from the person's Matrix app, always notifies.
+func (a *Account) hushed(ctx context.Context, room id.RoomID, chat int64, mention bool) (bool, error) {
+	s := a.b.store.settings(a.User)
+	if mention || s.Groups == groupsAll {
+		return false, nil
+	}
+	r, err := a.cli.DB.Room.Get(ctx, room)
+	if err != nil || r == nil || isDM(r) || s.FavouriteAlerts && a.tagged(ctx, room, event.RoomTagFavourite) {
+		return false, err
+	}
+	if s.Groups == groupsMentions {
+		return true, nil
+	}
+	last, err := a.b.store.lastAlert(a.User, chat)
+	if err != nil || last == nil || now()-last.At >= groupPause.Milliseconds() {
+		return false, err
+	}
+	read, err := a.hasRead(ctx, room, last.Event)
+	return !read, err
+}
+
+// alert queues a notification for every way this person can be reached. Mention: the message is for them in
+// particular, going by the notification rules of their account.
+func (a *Account) alert(ctx context.Context, evt *database.Event, catchup, mention bool) {
 	if a.ignored(ctx, evt.RoomID) {
 		return
 	}
+	a.alerting.Lock()
+	defer a.alerting.Unlock()
 	chat, err := a.b.store.chatHandle(a.User, evt.RoomID)
 	if err != nil {
 		a.log.Err(err).Msg("Cannot store chat")
+		return
+	}
+	if hushed, err := a.hushed(ctx, evt.RoomID, chat, mention); err != nil {
+		a.log.Err(err).Msg("Cannot tell whether to notify") // rather once too often
+	} else if hushed {
+		a.hushedAt.Store(now())
 		return
 	}
 	rec := &Alert{Chat: chat, Event: int64(evt.RowID), At: now(), Catchup: catchup}

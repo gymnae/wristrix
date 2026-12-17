@@ -134,13 +134,23 @@ type Settings struct {
 	Lang   string `json:"lang"`
 	Popups bool   `json:"popups"`
 	// Favourite chats above the recent ones
-	Favourites bool     `json:"favourites"`
-	Quick      []string `json:"quick"`
-	Reactions  []string `json:"reactions"`
+	Favourites bool `json:"favourites"`
+	// What groups notify about: groupsAll, groupsPause or groupsMentions
+	Groups string `json:"groups"`
+	// Favourite groups notify about everything, like direct chats
+	FavouriteAlerts bool     `json:"favourite_alerts"`
+	Quick           []string `json:"quick"`
+	Reactions       []string `json:"reactions"`
 }
 
+const (
+	groupsAll      = "all"
+	groupsPause    = "pause" // after a notification the group is quiet for groupPause, or until it is read
+	groupsMentions = "mentions"
+)
+
 func defaultSettings(lang string) Settings {
-	s := Settings{Lang: "en", Popups: true, Favourites: true, Reactions: []string{"👍", "❤️", "😂", "😮", "😢", "🙏"},
+	s := Settings{Lang: "en", Popups: true, Favourites: true, Groups: groupsPause, FavouriteAlerts: true, Reactions: []string{"👍", "❤️", "😂", "😮", "😢", "🙏"},
 		Quick: []string{"OK", "Yes", "No", "On my way", "Thanks!", "Call you later"}}
 	if lang == "de" {
 		s.Lang = "de"
@@ -327,6 +337,17 @@ func (s *Store) alertsAfter(user id.UserID, seq int64, limit int) (out []Alert, 
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// lastAlert returns the newest alert of a chat, or nil.
+func (s *Store) lastAlert(user id.UserID, chat int64) (*Alert, error) {
+	a := &Alert{Chat: chat}
+	err := s.db.QueryRow(`SELECT seq, event, at, catchup FROM alert WHERE user_id = ? AND chat = ? ORDER BY seq DESC LIMIT 1`, user, chat).
+		Scan(&a.Seq, &a.Event, &a.At, &a.Catchup)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return a, err
 }
 
 func (s *Store) lastSeq(user id.UserID) (seq int64) {

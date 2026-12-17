@@ -200,6 +200,13 @@ test('remembers what was read until the bridge knows', async () => {
   assert.deepEqual(JSON.parse(t.data.reads), {});
 });
 
+test('shows a chat without vibrating if the bridge says so', async () => {
+  const t = setup({ 'GET open': [200, { lang: 'en', focus: Object.assign({ quiet: true }, chat), chats: [] }] }, { token: 'tok' });
+  t.core.open();
+  await t.settle();
+  assert.equal(t.sent.find(m => m.Type === P.Type.CHAT).Flags, P.Flag.DM | P.Flag.INCOMING | P.Flag.QUIET);
+});
+
 test('sends only what changed', async () => {
   let now = Object.assign({}, chat, { unread: true, messages: [Object.assign({}, chat.messages[0], { unread: true })] });
   const t = setup({ 'GET open': [200, { lang: 'en', focus: now, chats: [] }], 'GET chats/7': () => [200, now], 'GET chats': [200, { chats: [] }] }, { token: 'tok' });

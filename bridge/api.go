@@ -723,9 +723,16 @@ func (b *Bridge) webMe(w http.ResponseWriter, _ *http.Request, _ *Device, a *Acc
 }
 
 func (b *Bridge) webSettings(w http.ResponseWriter, r *http.Request, _ *Device, a *Account) error {
-	in, err := body[Settings](r)
+	raw, err := body[json.RawMessage](r)
 	if err != nil {
 		return err
+	}
+	in := b.store.settings(a.User) // a page opened before an update does not know all of them
+	if json.Unmarshal(raw, &in) != nil {
+		return userError("bad_request")
+	}
+	if in.Groups != groupsAll && in.Groups != groupsMentions {
+		in.Groups = groupsPause
 	}
 	if in.Lang != "de" {
 		in.Lang = "en"
@@ -781,6 +788,7 @@ type ChatView struct {
 	Name      string    `json:"name"`
 	DM        bool      `json:"dm"`
 	Unread    bool      `json:"unread"`
+	Quiet     bool      `json:"quiet,omitempty"` // the watch shows it without vibrating
 	Messages  []Message `json:"messages"`
 	Quick     []string  `json:"quick"`
 	Reactions []string  `json:"reactions"`
@@ -840,6 +848,10 @@ func (a *Account) chatView(ctx context.Context, handle int64, roomID id.RoomID) 
 // How long after a notification the watchapp still opens straight on that chat.
 const focusLife = 15 * time.Minute
 
+// On an iPhone every message can open the watchapp, also one that should not notify. Then an alert older than
+// this must not make the watch vibrate once more.
+const focusFresh = 15 * time.Second
+
 // apiOpen is the first thing a watch asks: the chat to show now, if any, and the list behind it.
 func (b *Bridge) apiOpen(w http.ResponseWriter, r *http.Request, a *Account) error {
 	ctx := r.Context()
@@ -861,6 +873,7 @@ func (b *Bridge) apiOpen(w http.ResponseWriter, r *http.Request, a *Account) err
 			continue // read in the meantime
 		}
 		if view, err := a.chatView(ctx, alerts[i].Chat, room); err == nil {
+			view.Quiet = a.hushedAt.Load() > alerts[i].At && now()-alerts[i].At > focusFresh.Milliseconds()
 			out["focus"] = view.forWatch(r)
 			break
 		}

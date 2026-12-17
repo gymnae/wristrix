@@ -96,7 +96,9 @@ static bool prv_busy(void) {
 
 void on_conversation(const Conversation *c) {
   if (c->flags & FLAG_INCOMING) {
-    prv_alert();
+    if (!(c->flags & FLAG_QUIET)) {
+      prv_alert();
+    }
     if (prv_busy()) {
       s_waiting = *c;
       return;

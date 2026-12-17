@@ -24,7 +24,10 @@ const TEXT = {
 		push_text: 'Then Wristrix can notify you here. With another Matrix app you would get every message twice.', push_is_on: 'Wristrix notifies you on this device. If your Matrix app does too, every message comes twice: then switch it off here.',
 		push_on: 'Switch on notifications', push_off: 'Switch off notifications', push_denied: 'Notifications are blocked. Allow them in your phone’s settings.',
 		test: 'Try it', test_text: 'Sends a pretend message to your watch and phone.', test_button: 'Send a test message', test_sent: 'Sent. Look at your watch.',
-		settings: 'Settings', favourites: 'Show favourite chats above recent ones', popups: 'Open new messages on the watch by themselves (Android)', quick: 'Quick replies, one per line',
+		settings: 'Settings', favourites: 'Show favourite chats above recent ones', popups: 'Open new messages on the watch by themselves (Android)',
+		groups: 'Groups notify', groups_all: 'About every message', groups_pause: 'Once, then pause for 5 minutes', groups_mentions: 'Only about mentions',
+		groups_hint: 'The pause ends as soon as you read the group. Mentions always notify, and so do the keywords you set in your Matrix app.',
+		favourite_alerts: 'Favourite groups notify about every message', quick: 'Quick replies, one per line',
 		reactions: 'Reactions, separated by spaces', language: 'Language', save: 'Save', saved: 'Saved.',
 		account: 'Account', logout: 'Sign out of this page', disconnect: 'Disconnect and delete everything', disconnect_yes: 'Yes, delete everything',
 		disconnect_sure: 'Disconnect your watch and phone and delete all your chats from this bridge? Your Matrix account is not affected.',
@@ -69,7 +72,10 @@ const TEXT = {
 		push_text: 'Dann kann Wristrix dich hier benachrichtigen. Mit einer anderen Matrix-App käme jede Nachricht doppelt.', push_is_on: 'Wristrix benachrichtigt dich auf diesem Gerät. Tut das deine Matrix-App auch, kommt jede Nachricht doppelt: Dann schalte es hier aus.',
 		push_on: 'Mitteilungen einschalten', push_off: 'Mitteilungen ausschalten', push_denied: 'Mitteilungen sind blockiert. Erlaube sie in den Einstellungen des Handys.',
 		test: 'Ausprobieren', test_text: 'Schickt eine Testnachricht an Uhr und Handy.', test_button: 'Testnachricht senden', test_sent: 'Gesendet. Schau auf die Uhr.',
-		settings: 'Einstellungen', favourites: 'Favoriten über den letzten Chats zeigen', popups: 'Neue Nachrichten auf der Uhr von selbst öffnen (Android)', quick: 'Schnellantworten, eine pro Zeile',
+		settings: 'Einstellungen', favourites: 'Favoriten über den letzten Chats zeigen', popups: 'Neue Nachrichten auf der Uhr von selbst öffnen (Android)',
+		groups: 'Gruppen melden sich', groups_all: 'Bei jeder Nachricht', groups_pause: 'Einmal, dann 5 Minuten Pause', groups_mentions: 'Nur bei Erwähnungen',
+		groups_hint: 'Die Pause endet, sobald du die Gruppe liest. Erwähnungen melden sich immer, ebenso die Schlüsselwörter aus deiner Matrix-App.',
+		favourite_alerts: 'Favorisierte Gruppen melden sich bei jeder Nachricht', quick: 'Schnellantworten, eine pro Zeile',
 		reactions: 'Reaktionen, mit Leerzeichen getrennt', language: 'Sprache', save: 'Speichern', saved: 'Gespeichert.',
 		account: 'Konto', logout: 'Von dieser Seite abmelden', disconnect: 'Trennen und alles löschen', disconnect_yes: 'Ja, alles löschen',
 		disconnect_sure: 'Uhr und Handy trennen und alle deine Chats von dieser Bridge löschen? Dein Matrix-Konto bleibt unberührt.',
@@ -186,6 +192,8 @@ async function refresh() {
 	show('in-browser', !!pebble);
 	$('popups').checked = me.settings.popups;
 	$('favourites').checked = me.settings.favourites;
+	$('groups').value = me.settings.groups;
+	$('favourite-alerts').checked = me.settings.favourite_alerts;
 	$('quick').value = me.settings.quick.join('\n');
 	$('reactions').value = me.settings.reactions.join(' ');
 	$('lang').value = me.settings.lang;
@@ -319,6 +327,7 @@ on('test', 'click', async () => {
 });
 on('settings-form', 'submit', async () => {
 	await call('POST', 'settings', { lang: $('lang').value, popups: $('popups').checked, favourites: $('favourites').checked,
+		groups: $('groups').value, favourite_alerts: $('favourite-alerts').checked,
 		quick: $('quick').value.split('\n'), reactions: $('reactions').value.split(/\s+/) });
 	await refresh();
 	notice(t('saved'));

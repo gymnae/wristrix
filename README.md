@@ -109,6 +109,14 @@ The list starts with your favourites (chats you marked as favourite in your Matr
 chats. Chats you muted or gave low priority in your Matrix app are left out and don't notify, but **New message** still finds
 them by name. Chats that only notify about mentions stay.
 
+**Groups** notify once and are then quiet for five minutes, or until you read them. New messages still appear in the list.
+Mentions always notify, and so do the keywords you set in your Matrix app. Favourite groups notify about every message,
+like direct chats. You can change this for all groups on the web page: every message, with the pause, or only mentions and
+keywords. In the Pebble app you get there with **Replies, reactions and account**.
+
+**No vibration:** in the Pebble app, open the settings of Wristrix and turn off **Vibrate for new messages**. The open app
+then only lights up. Notifications of the Pebble app still vibrate.
+
 **Write to somebody:** go up to **New message**, say a name, choose the person, speak. It finds your chats and everyone
 in your groups, and starts a new encrypted chat if you have none with that person yet.
 
@@ -176,7 +184,7 @@ Apple doesn't let a message open a watch app. What works, from simple to comfort
    Pebble app, and choose Wristrix. Allow it to run without asking. It works while
    the iPhone is locked, too. Then mute your Matrix app
    in the Pebble app's notification settings, or its notification covers the chat. Wristrix also opens when you are using
-   another watch app.
+   another watch app, and for messages of a group in its pause, but then without vibrating.
 3. **Answer inside the notification.** The watch app brings a Pebble plugin that shows its own notification on the watch
    with voice reply, quick replies and reactions. Plugins only run while something uses them: choose a watchface that can
    show plugin data and let it show **Unread Matrix messages**. Then mute your Matrix app in the Pebble app's notification

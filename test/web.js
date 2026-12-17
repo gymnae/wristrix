@@ -70,6 +70,9 @@ const { mkdirSync } = require('node:fs');
 
   assert.ok(await page.isChecked('#favourites'), 'favourites come first unless changed');
   await page.uncheck('#favourites');
+  assert.equal(await page.inputValue('#groups'), 'pause');
+  await page.selectOption('#groups', { label: 'Nur bei Erwähnungen' });
+  await page.uncheck('#favourite-alerts');
   await page.fill('#quick', 'Ja\nNein\nBin gleich da');
   await page.click('#settings-form button');
   await page.waitForTimeout(500);
@@ -81,6 +84,8 @@ const { mkdirSync } = require('node:fs');
   await page.reload();
   await page.waitForSelector('#home:not([hidden])');
   assert.ok(!await page.isChecked('#favourites'), 'the choice about favourites is kept');
+  assert.equal(await page.inputValue('#groups'), 'mentions');
+  assert.ok(!await page.isChecked('#favourite-alerts'));
   await shot(page, '4-home-android');
   console.log('problems:', page.problems);
 
