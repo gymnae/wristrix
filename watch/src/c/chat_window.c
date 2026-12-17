@@ -36,11 +36,11 @@ static AppTimer *s_picture_timer;
 static Animation *s_moving;
 static int16_t s_tops[MAX_MESSAGES], s_heights[MAX_MESSAGES];
 static bool s_long[MAX_MESSAGES];      // goes on over more than one screen
+static bool s_fit[MAX_MESSAGES][2];    // fits on a screen of its own, when not selected and when selected
 #if !defined(PBL_ROUND)
-static int16_t s_either[MAX_MESSAGES][2];  // heights when not selected and when selected: here they don't depend on the place
-static bool s_either_long[MAX_MESSAGES][2];
+static int16_t s_either[MAX_MESSAGES][2];  // the heights of those: here they don't depend on the place
 #endif
-// The messages are in groups that fill one screen each, or several for a long message.
+// The messages are in groups that follow each other without a gap. Each group begins on a new screen.
 static uint8_t s_group[MAX_MESSAGES];  // of each message
 static uint8_t s_groups;
 static uint8_t s_from[MAX_MESSAGES];   // of each group: its first message, its first screen, how many, and where its first message begins
@@ -72,12 +72,11 @@ static int prv_last_of(int g) {
 
 // The screens a message is on, from the top of the content
 static int16_t prv_first_screen(int i) {
-  return s_page[s_group[i]] * VIEW_H;
+  return s_tops[i] / VIEW_H * VIEW_H;
 }
 
 static int16_t prv_last_screen(int i) {
-  const int g = s_group[i];
-  return (s_page[g] + s_pages[g] - 1) * VIEW_H;
+  return (prv_bottom(i) - 1) / VIEW_H * VIEW_H;
 }
 
 // The selected message goes on above or below the screen
@@ -91,9 +90,10 @@ static bool prv_more_below(void) {
 
 // --- layout ---
 //
-// From the newest message back, as many as fit go onto one screen, whichever of them is selected. A message
-// that doesn't fit on a screen of its own gets as many as it needs, and its lines leave room for dots where it
-// goes on. So every message that fits is seen whole and in one place only.
+// The messages follow each other from screen to screen. One that fits on a screen is never cut: if it would be,
+// it begins a new screen, whichever message is selected. That is decided from the newest message back, so that
+// the screen seen first is full. Only a message that is too long for any screen goes on over the end of one,
+// and its lines leave room for dots there. So every message that fits is seen whole and in one place only.
 
 static int16_t prv_head_h(void) {
   return look()->small_h + 2;
@@ -167,27 +167,35 @@ static int16_t prv_height(int i, int16_t y, bool active) {
   return h;
 }
 
+// s_long_now tells if it goes on over the end of a screen here
 static int16_t prv_size(int i, int16_t y, bool active) {
-#if defined(PBL_ROUND)
-  return prv_height(i, y, active);  // the lines follow the edge, so it depends on the place
-#else
-  s_long_now = s_either_long[i][active];
-  return s_either[i][active];
+#if !defined(PBL_ROUND)
+  if (s_fit[i][active]) {
+    s_long_now = y % VIEW_H + s_either[i][active] + EDGE > VIEW_H;
+    return s_either[i][active];
+  }
 #endif
+  return prv_height(i, y, active);  // on a round screen the lines follow the edge, so it depends on the place
 }
 
 #define NO_ROOM 30000
 
-// Lays out the messages a to b one below the other from y on, with sel selected, and returns where the last ends.
-// Only one alone may be long. With keep it stays like that.
+// Lays out the messages a to b one below the other from y on, with sel selected, and returns where the last ends,
+// or NO_ROOM if one that fits on a screen would be cut. With keep it stays like that.
 static int16_t prv_stack(int a, int b, int sel, int16_t y, bool keep) {
   for (int i = a; i <= b; i++) {
-    const int16_t h = prv_size(i, y, i == sel);
+    const bool active = i == sel, fits = s_fit[i][active];
+    // A long one begins only where its name and a few lines can be seen
+    const int16_t least = prv_head_h() + prv_picture_h(i) + 2 * (active ? look()->active_h : look()->text_h) + CUT + EDGE;
+    if (!keep && !fits && i > a && VIEW_H - y % VIEW_H < least) {
+      return NO_ROOM;
+    }
+    const int16_t h = prv_size(i, y, active);
     if (keep) {
       s_tops[i] = y;
       s_heights[i] = h;
-      s_long[i] = s_long_now;
-    } else if (s_long_now && a != b) {
+      s_long[i] = !fits;
+    } else if (fits && s_long_now) {
       return NO_ROOM;
     }
     y += h + GAP;
@@ -237,19 +245,20 @@ static void prv_layout(void) {
   s_groups = 0;
   s_max = 0;
   const int n = s_chat.count;
-#if !defined(PBL_ROUND)
   for (int i = 0; i < n; i++) {
     for (int active = 0; active < 2; active++) {
-      s_either[i][active] = prv_height(i, EDGE, active);
-      s_either_long[i][active] = s_long_now;
+      const int16_t h __attribute__((unused)) = prv_height(i, EDGE, active);
+      s_fit[i][active] = !s_long_now;
+#if !defined(PBL_ROUND)
+      s_either[i][active] = h;
+#endif
     }
   }
-#endif
   // From the newest back, so that the screen that is seen first is full
   uint8_t from[MAX_MESSAGES];
   for (int b = n - 1; b >= 0;) {
     int a = b;
-    while (a > 0 && prv_lowest(a - 1, b, EDGE) + EDGE <= VIEW_H) {
+    while (a > 0 && prv_lowest(a - 1, b, EDGE) < NO_ROOM) {
       a--;
     }
     from[s_groups++] = a;
