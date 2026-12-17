@@ -128,8 +128,8 @@ bool german(void);
 // --- look.c: text sizes, colours, and fitting things to a round screen ---
 typedef enum { SIZE_SMALL, SIZE_MEDIUM, SIZE_LARGE, SIZE_COUNT } TextSize;
 typedef struct {
-  const char *text, *active, *title, *small;  // messages, the selected one, names of chats, with their line heights
-  uint8_t text_h, active_h, title_h, small_h;
+  const char *text, *title, *small;  // messages, names of chats, names and times, with their line heights
+  uint8_t text_h, title_h, small_h;
   const char *sub;                   // second line in lists
   uint8_t sub_h;
 } Look;
