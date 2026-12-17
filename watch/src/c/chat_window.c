@@ -620,6 +620,15 @@ static void prv_draw_message(GContext *ctx, const Layer *layer, int i) {
   graphics_context_set_text_color(ctx, PBL_IF_COLOR_ELSE(selected ? colours()->text : own ? colours()->own_name : colours()->name,
                                                          selected ? GColorWhite : GColorBlack));
   box.origin.y -= look()->small_h / 10;
+  // The reactions to it go at the end of the line with the name, so that they never need a line of their own
+  const char *reactions = message_reactions(&s_chat, i);
+  if (reactions[0]) {
+    int16_t w = graphics_text_layout_get_content_size(reactions, font, box, GTextOverflowModeTrailingEllipsis, GTextAlignmentRight).w + 2;
+    w = w < box.size.w / 2 ? w : box.size.w / 2;  // the name keeps at least half
+    graphics_draw_text(ctx, reactions, font, GRect(box.origin.x + box.size.w - w, box.origin.y, w, box.size.h), GTextOverflowModeTrailingEllipsis,
+                       GTextAlignmentRight, NULL);
+    box.size.w -= w + 4;
+  }
   if (m->flags & FLAG_UNREAD) {
     box = look_draw_dot(ctx, box, look()->small_h, PBL_IF_COLOR_ELSE(GColorRed, selected ? GColorWhite : GColorBlack));
   }

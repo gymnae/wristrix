@@ -6,6 +6,7 @@
 #define PREVIEW_LEN 64
 #define SENDER_LEN 28
 #define TEXT_LEN 600
+#define REACTIONS_LEN 20  // to one message, shown next to its name
 #define OPTION_LEN 64
 #define DETAIL_LEN 64
 #define MAX_CHATS 30     // favourites and the 20 most recent
@@ -21,7 +22,7 @@ typedef enum {  // phone -> watch
   TYPE_PAIR = 2,       // Text: code FS address
   TYPE_CHATS = 3,      // records: id, flags, time, name, preview
   TYPE_CHAT = 4,       // Id, Flags, Text: name. Messages follow.
-  TYPE_MESSAGES = 5,   // records: id, flags, time, sender, text, picture width, height
+  TYPE_MESSAGES = 5,   // records: id, flags, time, sender, text, reactions, picture width, height
   TYPE_QUICK = 6,      // records: text
   TYPE_REACTIONS = 7,  // records: emoji
   TYPE_SENT = 8,       // Op, Flags: 1 = sent
@@ -72,11 +73,17 @@ typedef struct {
   char name[NAME_LEN];
   int count;
   Message messages[MAX_MESSAGES];
-  char texts[TEXTS_LEN];  // one after the other, as most are short
+  char texts[TEXTS_LEN];  // one after the other, as most are short, each followed by its reactions
 } Conversation;
 
 static inline const char *message_text(const Conversation *c, int i) {
   return c->texts + c->messages[i].text;
+}
+
+static inline const char *message_reactions(const Conversation *c, int i) {
+  const char *text = message_text(c, i);
+  const size_t at = (size_t)(text - c->texts) + strlen(text) + 1;
+  return at < TEXTS_LEN ? c->texts + at : "";
 }
 
 typedef struct {
