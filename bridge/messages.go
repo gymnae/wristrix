@@ -342,6 +342,15 @@ func (a *Account) markRead(ctx context.Context, room id.RoomID, msg int64) error
 	return a.cli.MarkRead(ctx, room, upTo, event.ReceiptTypeRead, "")
 }
 
+// hasRead says whether somebody has read a chat up to this message, here or in another app.
+func (a *Account) hasRead(ctx context.Context, room id.RoomID, msg int64) (read bool, err error) {
+	err = a.cli.DB.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM receipt r JOIN event e ON e.event_id = r.event_id JOIN timeline t ON t.event_rowid = e.rowid
+		WHERE r.room_id = $1 AND r.user_id = $2 AND t.room_id = $1
+			AND t.rowid >= (SELECT rowid FROM timeline WHERE room_id = $1 AND event_rowid = $3))`, room, a.User, msg).Scan(&read)
+	return
+}
+
 // unread counts chats with unread messages, without the ignored ones.
 func (a *Account) unread(ctx context.Context) (n int) {
 	ctx = a.ctx(ctx)

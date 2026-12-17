@@ -4,7 +4,7 @@ var Type = { STATUS: 1, PAIR: 2, CHATS: 3, CHAT: 4, MESSAGES: 5, QUICK: 6, REACT
   PICTURE: 11, HOLD: 12, READ: 13, PHOTO: 14 };
 var Cmd = { HELLO: 1, CHAT: 2, SEND: 3, REACT: 4, READ: 5, SHOWN: 6, FIND: 7, PICTURE: 8, PHOTO: 9 };
 var Status = { OK: 0, OFFLINE: 1, SIGNED_OUT: 2, LOADING: 3 };
-var Flag = { DM: 1, OWN: 2, INCOMING: 4, UNREAD: 8, FAVOURITE: 16 };
+var Flag = { DM: 1, OWN: 2, INCOMING: 4, UNREAD: 8, FAVOURITE: 16, QUIET: 32 };
 
 // Byte limits on the watch, including the terminating zero
 var NAME_LEN = 40;
@@ -109,7 +109,7 @@ function pictureSize(picture, box) {
 }
 
 function encodeChat(chat, incoming, limit, box) {
-  var flags = (chat.dm ? Flag.DM : 0) | (incoming ? Flag.INCOMING : 0) | (chat.unread ? Flag.UNREAD : 0);
+  var flags = (chat.dm ? Flag.DM : 0) | (incoming ? Flag.INCOMING : 0) | (incoming && chat.quiet ? Flag.QUIET : 0) | (chat.unread ? Flag.UNREAD : 0);
   var records = chat.messages.slice(-(limit || MAX_MESSAGES)).map(function (m) {
     // Text with formatting has marks in it, see src/c/rich.c. For a picture it is the caption.
     var text = m.rich && (!m.picture || box) ? clean(m.rich, true, true) : clean(m.picture && box ? m.picture.caption : m.text, true);

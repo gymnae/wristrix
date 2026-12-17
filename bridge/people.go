@@ -57,10 +57,14 @@ func (a *Account) muted(room id.RoomID) bool {
 // ignored says whether a chat is muted or has low priority. Those are not in the list and don't notify,
 // but can still be found by name.
 func (a *Account) ignored(ctx context.Context, room id.RoomID) bool {
-	var low bool
+	return a.tagged(ctx, room, event.RoomTagLowPriority) || a.muted(room)
+}
+
+// tagged says whether somebody marked a chat as favourite or as low priority.
+func (a *Account) tagged(ctx context.Context, room id.RoomID, tag event.RoomTag) (yes bool) {
 	_ = a.cli.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM room_account_data WHERE room_id = $1 AND user_id = $2 AND type = 'm.tag'
-		AND json_type(content, '$.tags."m.lowpriority"') IS NOT NULL)`, room, a.User).Scan(&low)
-	return low || a.muted(room)
+		AND json_type(content, '$.tags."' || $3 || '"') IS NOT NULL)`, room, a.User, string(tag)).Scan(&yes)
+	return
 }
 
 type roomOrder struct {

@@ -32,7 +32,6 @@ enum class Connection { OFFLINE, ONLINE, UNLINKED }
 /** Keeps one connection to the bridge and brings new messages to the watch. Everything runs on the main thread. */
 class BridgeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val rules = Rules()
     private lateinit var link: Link
     private lateinit var notifier: Notifier
     private lateinit var watch: WatchLink
@@ -171,10 +170,10 @@ class BridgeService : Service() {
     private suspend fun deliver(m: Incoming) {
         val now = System.currentTimeMillis()
         val seen = watch.state()
-        val how = rules.decide(m, seen, now)
+        val how = Rules.decide(m, seen, now)
         Log.i(TAG, "Message: watch $seen, $how")
         when (how) {
-            Delivery.OPEN -> if (watch.open()) rules.opened(m, now) else notifier.show(m)
+            Delivery.OPEN -> if (!watch.open()) notifier.show(m)
             Delivery.NOTIFY -> notifier.show(m)
             Delivery.NOTHING -> {}
         }

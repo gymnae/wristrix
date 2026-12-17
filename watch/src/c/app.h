@@ -48,7 +48,8 @@ typedef enum {  // watch -> phone
 
 typedef enum { STATUS_OK = 0, STATUS_OFFLINE = 1, STATUS_SIGNED_OUT = 2, STATUS_LOADING = 3 } Status;
 
-enum { FLAG_DM = 1, FLAG_OWN = 2, FLAG_INCOMING = 4, FLAG_UNREAD = 8, FLAG_FAVOURITE = 16 };
+enum { FLAG_DM = 1, FLAG_OWN = 2, FLAG_INCOMING = 4, FLAG_UNREAD = 8, FLAG_FAVOURITE = 16,
+  FLAG_QUIET = 32 };  // with FLAG_INCOMING: no vibration, the wearer has been told about it
 
 typedef struct {
   int32_t id;
