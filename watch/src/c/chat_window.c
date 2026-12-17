@@ -142,7 +142,8 @@ static int16_t prv_height(int i, int16_t y, bool active) {
   s_cut_now = false;
   s_long_now = false;
   if (!text[0] && s_chat.messages[i].pic_h) {
-    return before;  // a picture always fits on a screen
+    s_long_now = y % VIEW_H + before + EDGE > VIEW_H;  // a picture alone always fits on a screen, but not everywhere on one
+    return before;
   }
   const int16_t line_h = active ? look()->active_h : look()->text_h;
   const char *font = active ? look()->active : look()->text;
