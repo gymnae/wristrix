@@ -136,8 +136,8 @@ The watch feels only one finger, so there is no pinching.
 
 | Button | |
 |---|---|
-| Select | Reply menu: speak, type, quick replies, reactions. Press again to speak |
-| Select, held | Speak right away |
+| Select | Reply menu: speak, type, quick replies, reply to this message, reactions. Press again to speak |
+| Select, held | Speak a message to the chat right away |
 | Up | Older messages |
 | Down | Newer messages, after the newest back to the list of chats |
 
@@ -149,6 +149,11 @@ screen. In the reply menu, too, a double tap chooses.
 
 Watches with a touchscreen have a keyboard (*Type* in the reply menu), with umlauts on the 123 page. Slide the finger to
 correct a miss: a key counts when you let go. Back keeps what you have typed.
+
+What you speak, type or pick is a new message in the chat, whichever message is selected. To answer one message in particular,
+choose *Reply to this…* first. Others then see which one you mean. A small arrow in front of the name or time marks such
+replies, and *Show original* in their reply menu shows the message they answer, however old it is. Back returns to the same
+place in the chat.
 
 A dot marks unread messages, in the list of chats and inside a chat. In an open chat the dots stay, so that you can see what
 is new; they are gone the next time you open it. When you open the app, the list shows its dots as soon as the phone has

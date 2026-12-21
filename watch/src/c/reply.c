@@ -194,7 +194,7 @@ void reply_type(int32_t chat, int32_t answer_to) {
   s_typed_at = time(NULL);
   rich_forget();
   s_keyboard = keyboard_window_push(&(KeyboardConfig){
-    .initial_text = s_typed, .placeholder = german() ? "Nachricht…" : "Message…", .send_label = str(S_SEND), .accent = look_dark_accent(),
+    .initial_text = s_typed, .placeholder = answer_to ? (german() ? "Antwort…" : "Reply…") : german() ? "Nachricht…" : "Message…", .send_label = str(S_SEND), .accent = look_dark_accent(),
     .german = german(), .on_submit = prv_typed_all, .on_cancel = prv_stopped_typing, .on_change = prv_typed});
 }
 

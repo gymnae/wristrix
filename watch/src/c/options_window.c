@@ -4,7 +4,7 @@
 
 static Window *s_window, *s_actions;
 static MenuLayer *s_menu, *s_actions_menu;
-static Options s_options;  // a copy: new ones may arrive while this is open
+static Options s_options;  // what the open list has, or the reactions of the other: a copy, as new ones may arrive meanwhile
 static void (*s_picked)(const char *text);
 
 static void prv_appear(Window *window) {
@@ -55,48 +55,78 @@ static void prv_unload(Window *window) {
   s_window = NULL;
 }
 
-void options_window_push(const Options *options, void (*picked)(const char *text)) {
-  if (s_window) {
-    return;
-  }
-  s_options = *options;
+// Shows what is in s_options
+static void prv_push(void (*picked)(const char *text)) {
   s_picked = picked;
   s_window = window_create();
   window_set_window_handlers(s_window, (WindowHandlers){.load = prv_load, .appear = prv_appear, .disappear = prv_disappear, .unload = prv_unload});
   window_stack_push(s_window, true);
 }
 
-// --- one message ---
-
-enum { ROW_PHOTO, ROW_SPEAK, ROW_TYPE, ROW_QUICK, ROW_REACTIONS };  // a photo and typing only where they can be
-
-static int32_t s_chat, s_message;
-static bool s_newest;
-static uint8_t s_pic_w, s_pic_h;
-static Options s_reactions;
-
-static int prv_action(int row) {
-  row += s_pic_h ? 0 : 1;
-  return row >= ROW_TYPE && !reply_can_type() ? row + 1 : row;
+void options_window_push(const Options *options, void (*picked)(const char *text)) {
+  if (!s_window) {
+    s_options = *options;
+    prv_push(picked);
+  }
 }
 
+// --- one message ---
+
+typedef enum { ROW_PHOTO, ROW_ORIGINAL, ROW_SPEAK, ROW_TYPE, ROW_QUICK, ROW_REPLY, ROW_REACTIONS } Row;  // reactions are the last ones
+
+static const uint8_t s_labels[] = {S_VIEW, S_SHOW_ORIGINAL, S_SPEAK, S_TYPE, S_QUICK, S_REPLY};
+static int32_t s_chat, s_message;
+static int32_t s_answer_to;  // 0: what is written goes to the chat, else it is a reply to this message
+static uint8_t s_pic_w, s_pic_h;
+static uint8_t s_rows[ROW_REACTIONS];  // only what can be done here
+static int s_row_count;
+
 static uint16_t prv_action_rows(MenuLayer *menu, uint16_t section, void *context) {
-  return ROW_REACTIONS + s_reactions.count - (s_pic_h ? 0 : 1) - (reply_can_type() ? 0 : 1);
+  return s_row_count + s_options.count;
 }
 
 static void prv_action_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
-  const int row = prv_action(index->row);
-  const char *text = row == ROW_PHOTO ? str(S_VIEW) : row == ROW_SPEAK ? str(s_newest ? S_SPEAK : S_ANSWER) : row == ROW_TYPE ? str(S_TYPE) : row == ROW_QUICK ? str(S_QUICK)
-                                                                                                     : s_reactions.items[row - ROW_REACTIONS];
-  look_draw_row(ctx, cell, text, NULL, GColorClear);
-}
-
-static int32_t prv_answer_to(void) {
-  return s_newest ? 0 : s_message;
+  const int row = index->row;
+  look_draw_row(ctx, cell, row < s_row_count ? str(s_labels[s_rows[row]]) : s_options.items[row - s_row_count], NULL, GColorClear);
 }
 
 static void prv_quick_picked(const char *text) {
-  reply_text(s_chat, prv_answer_to(), text);
+  reply_text(s_chat, s_answer_to, text);
+}
+
+// The ways to write something
+static void prv_write(Row row) {
+  if (row == ROW_SPEAK) {
+    reply_dictate(s_chat, s_answer_to);
+  } else if (row == ROW_TYPE) {
+    reply_type(s_chat, s_answer_to);
+  } else {
+    options_window_push(&g_model.quick, prv_quick_picked);
+  }
+}
+
+static void prv_way_picked(const char *text) {
+  for (Row row = ROW_SPEAK; row <= ROW_QUICK; row++) {
+    if (!strcmp(text, str(s_labels[row]))) {
+      prv_write(row);
+      return;
+    }
+  }
+}
+
+// The same ways again, for a reply to this message
+static void prv_reply_push(void) {
+  if (s_window) {
+    return;
+  }
+  s_options.count = 0;
+  for (Row row = ROW_SPEAK; row <= ROW_QUICK; row++) {
+    if ((row != ROW_TYPE || reply_can_type()) && (row != ROW_QUICK || g_model.quick.count)) {
+      utf8_copy(s_options.items[s_options.count++], str(s_labels[row]), OPTION_LEN);
+    }
+  }
+  s_answer_to = s_message;
+  prv_push(prv_way_picked);
 }
 
 static void prv_action_select(MenuLayer *menu, MenuIndex *index, void *context) {
@@ -104,25 +134,26 @@ static void prv_action_select(MenuLayer *menu, MenuIndex *index, void *context) 
   if (touch_is_single()) {
     return;
   }
-  const int row = prv_action(index->row);
+  const Row row = index->row < s_row_count ? s_rows[index->row] : ROW_REACTIONS;
   if (row == ROW_QUICK && !g_model.quick.count) {
     return;
   }
   char emoji[OPTION_LEN];
-  if (row >= ROW_REACTIONS) {
-    utf8_copy(emoji, s_reactions.items[row - ROW_REACTIONS], sizeof(emoji));
+  if (row == ROW_REACTIONS) {
+    utf8_copy(emoji, s_options.items[index->row - s_row_count], sizeof(emoji));
   }
   window_stack_remove(s_actions, false);
+  s_answer_to = 0;
   if (row == ROW_PHOTO) {
     photo_window_push(s_chat, s_message, s_pic_w, s_pic_h);
-  } else if (row == ROW_SPEAK) {
-    reply_dictate(s_chat, prv_answer_to());
-  } else if (row == ROW_TYPE) {
-    reply_type(s_chat, prv_answer_to());
-  } else if (row == ROW_QUICK) {
-    options_window_push(&g_model.quick, prv_quick_picked);
-  } else {
+  } else if (row == ROW_ORIGINAL) {
+    original_window_push(s_chat, s_message);
+  } else if (row == ROW_REPLY) {
+    prv_reply_push();
+  } else if (row == ROW_REACTIONS) {
     reply_react(s_chat, s_message, emoji);
+  } else {
+    prv_write(row);
   }
 }
 
@@ -132,8 +163,12 @@ static void prv_actions_load(Window *window) {
     .get_num_rows = prv_action_rows, .get_cell_height = prv_height, .draw_row = prv_action_row, .select_click = prv_action_select,
     .selection_changed = prv_moved});
   look_setup_menu(s_actions_menu, window);
-  // Starts on speaking. A photo is above that, the reactions below.
-  menu_layer_set_selected_index(s_actions_menu, MenuIndex(0, s_pic_h ? 1 : 0), PBL_IF_ROUND_ELSE(MenuRowAlignCenter, MenuRowAlignNone), false);
+  // Starts on speaking. What there is to look at is above that, the reactions below.
+  int speak = 0;
+  while (s_rows[speak] != ROW_SPEAK) {
+    speak++;
+  }
+  menu_layer_set_selected_index(s_actions_menu, MenuIndex(0, speak), PBL_IF_ROUND_ELSE(MenuRowAlignCenter, MenuRowAlignNone), false);
 }
 
 static void prv_actions_unload(Window *window) {
@@ -142,7 +177,7 @@ static void prv_actions_unload(Window *window) {
   s_actions = NULL;
 }
 
-void actions_window_push(int32_t chat, const Message *message, bool newest) {
+void actions_window_push(int32_t chat, const Message *message) {
   if (s_actions) {
     return;
   }
@@ -150,8 +185,13 @@ void actions_window_push(int32_t chat, const Message *message, bool newest) {
   s_message = message->id;
   s_pic_w = message->pic_w;
   s_pic_h = message->pic_h;
-  s_newest = newest;
-  s_reactions = g_model.reactions;
+  s_row_count = 0;
+  for (Row row = ROW_PHOTO; row < ROW_REACTIONS; row++) {
+    if ((row != ROW_PHOTO || s_pic_h) && (row != ROW_ORIGINAL || (message->flags & FLAG_REPLY)) && (row != ROW_TYPE || reply_can_type())) {
+      s_rows[s_row_count++] = row;
+    }
+  }
+  s_options = g_model.reactions;
   s_actions = window_create();
   window_set_window_handlers(s_actions, (WindowHandlers){.load = prv_actions_load, .appear = prv_appear, .disappear = prv_disappear, .unload = prv_actions_unload});
   window_stack_push(s_actions, true);

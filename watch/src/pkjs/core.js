@@ -322,6 +322,18 @@ Core.prototype.photo = function (chat, msg, request, what) {
   });
 };
 
+// --- what a message replies to ---
+
+// The chat on the watch goes back only a few messages, so the bridge looks for it
+Core.prototype.original = function (chat, msg) {
+  var self = this, request = self.originalRequest = {};
+  self.api('GET', 'chats/' + chat + '/original/' + msg, null, function (code, res) {
+    if (self.originalRequest !== request) return;  // the wearer moved on
+    if (code === 401 || code === 403 || code === 409) return self.failed(code);
+    self.queue.push(P.encodeOriginal(msg, code === 200 ? res : null, code === 200 ? 0 : code === 404 ? 1 : 2), 'original');
+  });
+};
+
 // --- requests from the watch ---
 
 Core.prototype.onAppMessage = function (m) {
@@ -351,6 +363,9 @@ Core.prototype.onAppMessage = function (m) {
       break;
     case P.Cmd.PHOTO:
       this.photo(m.Id, m.Msg, m.Op, m.Text);
+      break;
+    case P.Cmd.ORIGINAL:
+      this.original(m.Id, m.Msg);
       break;
     case P.Cmd.FIND:
       this.find(m.Text);

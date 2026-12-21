@@ -604,6 +604,22 @@ func (b *Bridge) routes() http.Handler {
 		return err
 	}))
 	m.HandleFunc("GET /api/chats/{chat}/picture/{msg}", b.device(b.apiPicture))
+	// What the message replies to
+	m.HandleFunc("GET /api/chats/{chat}/original/{msg}", b.device(func(w http.ResponseWriter, r *http.Request, a *Account) error {
+		_, room, err := b.chatOf(r, a)
+		if err != nil {
+			return err
+		}
+		msg, err := strconv.ParseInt(r.PathValue("msg"), 10, 64)
+		if err != nil {
+			return errNotFound
+		}
+		first, err := a.original(r.Context(), room, msg)
+		if err == nil {
+			reply(w, first.forWatch(r))
+		}
+		return err
+	}))
 	m.HandleFunc("POST /api/session", b.device(func(w http.ResponseWriter, r *http.Request, a *Account) error {
 		d := b.store.deviceByToken(bearer(r))
 		if d == nil || d.Kind != "watch" {
@@ -807,14 +823,18 @@ func watchChats(r *http.Request, chats []Chat) []Chat {
 func (v *ChatView) forWatch(r *http.Request) *ChatView {
 	v.Name = forWatch(v.Name, latin(r))
 	for i := range v.Messages {
-		m := &v.Messages[i]
-		if m.Picture != nil {
-			m.Picture.Caption = forWatch(m.Picture.Caption, latin(r))
-		}
-		m.Rich = richForWatch(m.Rich, latin(r))
-		m.Sender, m.Text, m.Reactions = forWatch(m.Sender, latin(r)), forWatch(m.Text, latin(r)), forWatch(m.Reactions, latin(r))
+		v.Messages[i].forWatch(r)
 	}
 	return v
+}
+
+func (m *Message) forWatch(r *http.Request) *Message {
+	if m.Picture != nil {
+		m.Picture.Caption = forWatch(m.Picture.Caption, latin(r))
+	}
+	m.Rich = richForWatch(m.Rich, latin(r))
+	m.Sender, m.Text, m.Reactions = forWatch(m.Sender, latin(r)), forWatch(m.Text, latin(r)), forWatch(m.Reactions, latin(r))
+	return m
 }
 
 func testView(in *Incoming) *ChatView {

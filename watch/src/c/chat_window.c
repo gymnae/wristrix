@@ -1,8 +1,8 @@
 #include "app.h"
 
 // One conversation. One message is always selected, at first the newest. Up and Down go from message to
-// message, and through the text of a long one. Select answers: it listens at once on the newest message
-// and shows what can be done with an older one, or with any when held. Down on the newest goes to the list.
+// message, and through the text of a long one. Select shows what can be done with it. Held, it
+// listens at once, for a message to the chat. Down on the newest goes to the list.
 //
 // The chat goes by whole screens, and every message that fits on one is seen whole and always in the same place.
 // A longer one has screens of its own, with dots where it goes on. On a round screen the lines follow the edge.
@@ -11,14 +11,9 @@
 // wherever they do. Its text stays on the background, for the
 // contrast. Frames and names have one colour for the messages of others and a very different one for the wearer's own.
 
-#define HEAD_FONT PBL_IF_ROUND_ELSE(FONT_KEY_GOTHIC_18_BOLD, BIG ? FONT_KEY_GOTHIC_24_BOLD : FONT_KEY_GOTHIC_18_BOLD)
-#define HEAD_H PBL_IF_ROUND_ELSE(36, BIG ? 32 : 24)
-#define FOOT PBL_IF_ROUND_ELSE(24, 0)  // what Down does, as in the notifications of the system
-#define VIEW_H (PBL_DISPLAY_HEIGHT - HEAD_H - FOOT)
 #define LEFT 7
 #define SIDE (BIG ? 24 : 19)  // what the buttons do, next to them on a rectangular screen
 #define NUB 8                 // the same for Select on a round one
-#define FLOW 13               // between text and the edge of a round screen
 #define GAP (BIG ? 13 : 9)
 #define PAD (GAP / 2 - 1)     // the frame of the selected message is this far around it
 #define LINE (BIG ? 2 : 1)    // its width
@@ -537,6 +532,21 @@ static void prv_draw_cuts(GContext *ctx, int i) {
   }
 }
 
+// An arrow back in front of the name: this is a reply. Returns what is left of the line.
+static GRect prv_draw_reply(GContext *ctx, GRect line, GColor colour) {
+  const int16_t head = BIG ? 5 : 4, w = BIG ? 14 : 11, up = BIG ? 6 : 5;
+  const int16_t x = line.origin.x, y = line.origin.y + look()->small_h * 5 / 8 + up / 2;
+  graphics_context_set_fill_color(ctx, colour);
+  for (int i = 0; i < head; i++) {
+    graphics_fill_rect(ctx, GRect(x + i, y - i, 1, 2 * i + LINE), 0, GCornerNone);
+  }
+  graphics_fill_rect(ctx, GRect(x + head, y, w - head, LINE), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(x + w - LINE, y - up, LINE, up), 0, GCornerNone);
+  line.origin.x += w + 5;
+  line.size.w -= w + 5;
+  return line;
+}
+
 static void prv_draw_message(GContext *ctx, const Layer *layer, int i) {
   const Message *m = &s_chat.messages[i];
   const char *text = message_text(&s_chat, i);
@@ -560,8 +570,9 @@ static void prv_draw_message(GContext *ctx, const Layer *layer, int i) {
     graphics_fill_rect(ctx, GRect(box.origin.x, prv_bottom(i) + GAP / 2, box.size.w, 1), 0, GCornerNone);
   }
 #endif
-  graphics_context_set_text_color(ctx, PBL_IF_COLOR_ELSE(selected ? colours()->text : own ? colours()->own_name : colours()->name,
-                                                         selected ? GColorWhite : GColorBlack));
+  const GColor name = PBL_IF_COLOR_ELSE(selected ? colours()->text : own ? colours()->own_name : colours()->name,
+                                        selected ? GColorWhite : GColorBlack);
+  graphics_context_set_text_color(ctx, name);
   box.origin.y -= look()->small_h / 10;
   // The reactions to it go at the end of the line with the name, so that they never need a line of their own
   const char *reactions = message_reactions(&s_chat, i);
@@ -574,6 +585,9 @@ static void prv_draw_message(GContext *ctx, const Layer *layer, int i) {
   }
   if (m->flags & FLAG_UNREAD) {
     box = look_draw_dot(ctx, box, look()->small_h, PBL_IF_COLOR_ELSE(GColorRed, selected ? GColorWhite : GColorBlack));
+  }
+  if (m->flags & FLAG_REPLY) {
+    box = prv_draw_reply(ctx, box, name);
   }
   graphics_draw_text(ctx, line, font, box, GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   if (m->pic_h) {
@@ -641,7 +655,7 @@ static void prv_used(void) {
 }
 
 static void prv_actions(void) {
-  actions_window_push(s_chat.id, &s_chat.messages[s_selected], prv_newest());
+  actions_window_push(s_chat.id, &s_chat.messages[s_selected]);
 }
 
 // The same for every message. Only an empty chat has nothing to choose from.
@@ -665,7 +679,7 @@ static void prv_hold(ClickRecognizerRef ref, void *context) {
   prv_used();
   if ((s_chat.count || s_loaded) && !prv_too_soon()) {
     vibes_short_pulse();
-    reply_dictate(s_chat.id, !s_chat.count || prv_newest() ? 0 : s_chat.messages[s_selected].id);
+    reply_dictate(s_chat.id, 0);
   }
 }
 

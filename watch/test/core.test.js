@@ -181,7 +181,7 @@ test('marks favourites and leaves out what does not fit on a small watch', () =>
   assert.equal(P.encodeChat(many, false)[1].Count, 20);
   const long = Object.assign({}, chat, { messages: many.messages.map(m => Object.assign({}, m, { text: 'x'.repeat(700) })) });
   const sent = P.encodeChat(long, false, 12).slice(1);
-  assert.equal(sent[0].Count, 7);  // 4800 bytes, 601 for each with its reactions
+  assert.equal(sent[0].Count, 7);  // 4400 bytes, 601 for each with its reactions
   assert.ok(sent.at(-1).Text.startsWith('19\x1f'));
 });
 
@@ -346,4 +346,25 @@ test('sends the part of a photo that is in view, and only the last one asked for
   ask(4, 0); ask(0);  // closed at once
   await t.settle();
   assert.deepEqual(t.sent, []);
+});
+
+test('marks replies and fetches what they reply to', async () => {
+  let answer = [200, { id: 2, own: true, sender: 'Anna', text: 'Photo: Lake', at: 4000, picture: { w: 10, h: 10, caption: 'Lake' } }];
+  const t = setup({ 'GET chats/7/original/3': () => answer, 'GET chats/7/original/4': [404, {}], 'GET chats/7/original/5': [502, {}] }, { token: 'tok' });
+  const marked = P.encodeChat(Object.assign({}, chat, { messages: [{ id: 3, sender: 'Ben', text: 'Yes', at: 0, reply: true, unread: true }] }), false);
+  assert.equal(marked[1].Text.split('\x1f')[1], String(P.Flag.REPLY | P.Flag.UNREAD));
+
+  t.core.onAppMessage({ Type: P.Cmd.ORIGINAL, Id: 7, Msg: 3 });
+  await t.settle();
+  assert.deepEqual(t.sent, [{ Type: P.Type.ORIGINAL, Id: 3, Flags: 0, Text: '2\x1f2\x1f4\x1fAnna\x1fPhoto: Lake\x1f\x1f0\x1f0\x1e' }]);
+  t.core.onAppMessage({ Type: P.Cmd.ORIGINAL, Id: 7, Msg: 4 });
+  await t.settle();
+  t.core.onAppMessage({ Type: P.Cmd.ORIGINAL, Id: 7, Msg: 5 });
+  await t.settle();
+  assert.deepEqual(t.sent.slice(1).map(m => [m.Id, m.Flags, m.Text]), [[4, 1, ''], [5, 2, '']]);
+
+  t.core.onAppMessage({ Type: P.Cmd.ORIGINAL, Id: 7, Msg: 3 });  // the answer comes after the next question
+  t.core.onAppMessage({ Type: P.Cmd.ORIGINAL, Id: 7, Msg: 4 });
+  await t.settle();
+  assert.deepEqual(t.sent.slice(3).map(m => m.Id), [4]);
 });
