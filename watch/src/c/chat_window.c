@@ -682,6 +682,11 @@ static void prv_up(ClickRecognizerRef ref, void *context) {
   }
 }
 
+static void prv_to_list(void) {
+  comm_command(CMD_LIST, 0);
+  window_stack_pop(true);
+}
+
 static void prv_go_down(bool repeating) {
   if (prv_more_below()) {
     prv_scroll_to(s_target + VIEW_H, true);
@@ -690,7 +695,7 @@ static void prv_go_down(bool repeating) {
     prv_show_selected(false, true);
   } else if (!repeating) {
     stay();  // in the app, also when a message opened it
-    window_stack_pop(true);
+    prv_to_list();
   }
 }
 
@@ -705,7 +710,7 @@ static void prv_go_back(void) {
   if (opened_by_message()) {
     leave();
   } else {
-    window_stack_pop(true);
+    prv_to_list();
   }
 }
 

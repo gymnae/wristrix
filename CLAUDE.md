@@ -29,6 +29,8 @@ Everything else needs Docker (see the scripts' header comments for usage):
 - `test/run.sh demo` — keeps a pretend world (`demo_test.go`, `TEST_DEMO`) at `http://demo:8080`; then
   `test/emulator.sh start emery|gabbro|flint`, `emulator.sh shot FILE`, `emulator.sh demo 'say?who=…'` drive a watch emulator.
   `test/tour.sh`, `test/store.sh` (appstore screenshots), `test/android.sh` build on this.
+- All `test/` scripts share the same containers and network. Any `run.sh` call first removes them, so an integration run
+  ends a running demo world. `run.sh` also needs Go on the host. `run.sh stop` cleans up.
 - `test/web.sh DIR` — checks the web page in Playwright against the built image.
 - `./build.sh [apps]` — builds `dist/wristrix.pbw` (Pebble SDK in Docker), `dist/wristrix.apk` (`android/build.sh`, also runs
   Android unit tests) and the bridge image. The Dockerfile copies both apps from `dist/` into the image, so the image needs
@@ -42,6 +44,8 @@ push subscriptions, notification queue). `Bridge` (main.go) owns per-user `Accou
 routes: `/web/*` for the browser page in `bridge/web/` (sign-in via OAuth/OIDC, password or SSO in login.go; device
 verification by emoji/QR/recovery key in check.go), `/api/*` for watches and phones (pairing codes, chats, send, read,
 pictures, `/api/ws` live socket). `hub.go` fans live events out to connected devices and dedupes so a message buzzes once.
+`hushed()` in account.go decides which group messages notify
+(pause, mentions, favourites), for all devices: clients don't repeat that decision.
 `push.go` does Web Push. `/get/{file}` (download.go) serves the `.pbw`/`.apk`, rewriting the `.pbw` so it carries this
 bridge's address (the placeholder `https://bridge.invalid` in the JS). Config is all env vars (config.go, `deploy/.env.example`).
 
@@ -57,7 +61,8 @@ replies from notifications, the iPhone path); it is stateless between runs and k
 
 **The watch protocol is defined twice and must stay in sync:** `watch/src/pkjs/protocol.js` and `watch/src/c/app.h`
 (message types, flags, byte limits like `TEXT_LEN`, `MAX_MESSAGES`, `TEXTS_LEN`; `flint` has smaller limits).
-`messageKeys` in `watch/package.json` must match too. Records use `\x1e`/`\x1f` separators; lengths are UTF-8 bytes.
+`messageKeys` in `watch/package.json` must match too. The `LOOK_*` flags of `app.h` are plain numbers in `Core.prototype.look`
+(`core.js`), and the accent colours are numbered as in `look.c`. Records use `\x1e`/`\x1f` separators; lengths are UTF-8 bytes.
 
 **Android (`android/`).** Background `BridgeService` holds the live connection; `Rules.kt` decides whether a message opens the
 watch app, becomes a notification, or stays quiet (unit-tested in `RulesTest.kt`); `WatchLink.kt` talks to the Pebble app.
@@ -69,7 +74,11 @@ local-network hosts; everything else is upgraded to https. Change both together.
 ## Conventions
 
 - One version for everything: `version` in `watch/package.json` (Android reads it too). Releases are tags `vX.Y.Z` that must
-  match it; CI (`.github/workflows/build.yml`) then publishes the image and apps.
+  match it; CI (`.github/workflows/build.yml`) then publishes the image and apps. The appstore upload is a separate manual
+  step (README, "Releasing"): use the `.pbw` of the GitHub release, never one downloaded from a bridge, which has that
+  bridge's address in it.
+- Bridges are updated by whoever hosts them, before the new watch app reaches the store. `android/signing/` holds the key
+  that updates must be signed with: never delete or regenerate it.
 - UI strings exist in English and German (web page, watch, Android `values-de`); add both.
 - User-facing docs (README.md, PRIVACY.md, `store/listing.md`) and code comments are written in short, plain language that
   describes behaviour from the wearer's point of view; match that style.

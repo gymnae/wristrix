@@ -31,7 +31,8 @@ function Core(deps) {
   this.sent = {};                   // what the watch already has, by slot
   var self = this;
   this.queue.dropped = function () { self.sent = {}; };
-  this.current = null;              // chat open on the watch
+  this.current = null;              // chat open on the watch, null: the list
+  this.stale = false;               // the list has changed while a chat was open
   this.socket = null;
   this.retry = 0;
   this.pairing = null;
@@ -66,6 +67,7 @@ Core.prototype.host = function () { return this.server().replace(/^https?:\/\//,
 // Anything but a good answer ends here. Returns true if the request failed.
 Core.prototype.failed = function (code) {
   if (code === 200) return false;
+  if (code === 401 || code === 403 || code === 409) this.current = null;  // the watch closes the chat
   if (code === 403) {
     this.storage.removeItem('token');
     this.pair();
@@ -182,7 +184,7 @@ Core.prototype.loadChat = function (id, incoming, again) {
   var self = this;
   self.api('GET', 'chats/' + id, null, function (code, res) {
     if (self.failed(code)) return;
-    if (again && self.current !== id) return;  // the wearer went on to another chat
+    if (!incoming && self.current !== id) return;  // the wearer went on to another chat, or back to the list
     self.showChat(res, incoming, again);
   });
 };
@@ -192,10 +194,20 @@ Core.prototype.loadChats = function () {
   if (self.chatsTimer) return;
   self.chatsTimer = self.later(function () {
     self.chatsTimer = null;
-    self.api('GET', 'chats', null, function (code, res) {
-      if (code === 200) self.update(P.encodeChats(res.chats), 'chats');
-    });
+    self.sendChats();
   }, 800);
+};
+
+// Nobody sees the list while a chat is open, and all that is sent keeps the radio busy for another ten seconds.
+// So it waits until the wearer goes back to the list.
+Core.prototype.sendChats = function () {
+  var self = this;
+  self.stale = self.current !== null;
+  if (self.stale) return;
+  self.api('GET', 'chats', null, function (code, res) {
+    if (self.current !== null) self.stale = true;  // a chat was opened meanwhile
+    else if (code === 200) self.update(P.encodeChats(res.chats), 'chats');
+  });
 };
 
 // Sends something once, however often the network makes us try.
@@ -259,6 +271,7 @@ Core.prototype.onLive = function (e) {
 // The message is on the screen, so the phone need not buzz for it.
 Core.prototype.shown = function (chat) {
   var seq = this.incoming[chat];
+  this.current = chat;
   delete this.incoming[chat];
   if (seq && this.socket && this.socket.readyState === 1) this.socket.send(JSON.stringify({ shown: seq }));
 };
@@ -344,6 +357,10 @@ Core.prototype.onAppMessage = function (m) {
       break;
     case P.Cmd.SHOWN:
       this.shown(m.Id);
+      break;
+    case P.Cmd.LIST:
+      this.current = null;
+      if (this.stale) this.sendChats();
       break;
   }
 };

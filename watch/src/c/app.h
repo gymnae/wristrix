@@ -44,6 +44,7 @@ typedef enum {  // watch -> phone
   CMD_FIND = 7,   // Text: what was said
   CMD_PICTURE = 8,  // Id, Msg, Op: size
   CMD_PHOTO = 9,  // Id, Msg, Op: number of the request, Text: size of the whole photo and the part to send. Empty: nothing more
+  CMD_LIST = 10,  // back from a chat to the list, which was not kept up to date meanwhile
 } Command;
 
 typedef enum { STATUS_OK = 0, STATUS_OFFLINE = 1, STATUS_SIGNED_OUT = 2, STATUS_LOADING = 3 } Status;

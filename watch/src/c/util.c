@@ -105,7 +105,7 @@ void cache_load(void) {
     Chat *to = &g_model.chats[i];
     to->id = from->id;
     to->at = from->at;
-    to->flags = from->flags;
+    to->flags = from->flags & ~FLAG_UNREAD;  // may have been read elsewhere since: no dots until the phone has answered
     utf8_copy(to->name, from->name, sizeof(to->name));
     utf8_copy(to->preview, from->preview, sizeof(to->preview));
     g_model.count = i + 1;

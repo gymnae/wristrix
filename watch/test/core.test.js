@@ -226,6 +226,44 @@ test('sends only what changed', async () => {
   assert.deepEqual(t.types().slice(before), [P.Type.CHAT, P.Type.MESSAGES]);
 });
 
+test('the list of chats waits while a chat is open', async () => {
+  let preview = 'a';
+  const list = () => [{ id: 7, name: 'Ben', at: 0, preview }, { id: 8, name: 'Clara', at: 0, preview }];
+  const t = setup({ 'GET open': () => [200, { lang: 'en', focus: chat, chats: list() }], 'GET chats/7': [200, chat], 'GET chats': () => [200, { chats: list() }] }, { token: 'tok' });
+  t.core.open();
+  await t.settle();
+  const before = t.sent.length;
+  const live = async (e) => { t.core.onLive(e); await t.settle(); t.runTimers(); await t.settle(); };
+  preview = 'b';
+  await live({ type: 'chat', chat: 8 });
+  await live({ type: 'dismiss', chat: 8 });
+  assert.equal(t.sent.length, before);
+  t.core.onAppMessage({ Type: P.Cmd.LIST });
+  await t.settle();
+  assert.deepEqual(t.types().slice(before), [P.Type.CHATS]);
+  assert.ok(t.sent.at(-1).Text.includes('\x1fb\x1e'));
+  // On the list, news come at once
+  preview = 'c';
+  await live({ type: 'chat', chat: 8 });
+  assert.equal(t.sent.length, before + 2);
+  // Nothing has changed: nothing is asked for or sent
+  t.core.onAppMessage({ Type: P.Cmd.CHAT, Id: 7 });
+  await t.settle();
+  const asked = t.requests.length, sent = t.sent.length;
+  t.core.onAppMessage({ Type: P.Cmd.LIST });
+  await t.settle();
+  assert.deepEqual([t.requests.length, t.sent.length], [asked, sent]);
+});
+
+test('a chat that comes too late does not open again behind the list', async () => {
+  const t = setup({ 'GET chats/7': [200, chat] }, { token: 'tok' });
+  t.core.onAppMessage({ Type: P.Cmd.CHAT, Id: 7 });
+  t.core.onAppMessage({ Type: P.Cmd.LIST });
+  await t.settle();
+  assert.equal(t.sent.length, 0);
+  assert.equal(t.core.current, null);
+});
+
 test('passes on pictures in pieces, after everything else', async () => {
   const bytes = Buffer.from(Array.from({ length: 2500 }, (_, i) => i % 256));
   const photo = Object.assign({}, chat, { messages: [{ id: 3, sender: 'Ben', text: 'Photo: Look', at: 0, picture: { w: 1200, h: 900, caption: 'Look' } }] });
