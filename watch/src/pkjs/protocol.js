@@ -1,10 +1,10 @@
 // Message layout shared with src/c/app.h
 
 var Type = { STATUS: 1, PAIR: 2, CHATS: 3, CHAT: 4, MESSAGES: 5, QUICK: 6, REACTIONS: 7, SENT: 8, FOUND: 9, LOOK: 10,
-  PICTURE: 11, HOLD: 12, READ: 13, PHOTO: 14 };
-var Cmd = { HELLO: 1, CHAT: 2, SEND: 3, REACT: 4, READ: 5, SHOWN: 6, FIND: 7, PICTURE: 8, PHOTO: 9, LIST: 10 };
+  PICTURE: 11, HOLD: 12, READ: 13, PHOTO: 14, ORIGINAL: 15 };
+var Cmd = { HELLO: 1, CHAT: 2, SEND: 3, REACT: 4, READ: 5, SHOWN: 6, FIND: 7, PICTURE: 8, PHOTO: 9, LIST: 10, ORIGINAL: 11 };
 var Status = { OK: 0, OFFLINE: 1, SIGNED_OUT: 2, LOADING: 3 };
-var Flag = { DM: 1, OWN: 2, INCOMING: 4, UNREAD: 8, FAVOURITE: 16, QUIET: 32 };
+var Flag = { DM: 1, OWN: 2, INCOMING: 4, UNREAD: 8, FAVOURITE: 16, QUIET: 32, REPLY: 64 };
 
 // Byte limits on the watch, including the terminating zero
 var NAME_LEN = 40;
@@ -17,7 +17,7 @@ var DETAIL_LEN = 64;
 var MAX_CHATS = 30;
 var MAX_MESSAGES = 20;  // 12 on the Pebble 2 Duo
 var TEXTS_LEN = 7000;  // all texts and reactions of a chat, with a terminating zero each
-var SMALL_TEXTS_LEN = 4800;  // on the Pebble 2 Duo
+var SMALL_TEXTS_LEN = 4400;  // on the Pebble 2 Duo
 var MAX_FOUND = 8;
 var MAX_OPTIONS = 10;
 var CHUNK_BYTES = 900;
@@ -108,14 +108,24 @@ function pictureSize(picture, box) {
   return { w: Math.max(Math.round(w * scale), 8), h: Math.max(Math.round(h * scale), 8) };
 }
 
+// The fields of a message. Without a box, a picture is only described.
+function messageFields(m, box) {
+  // Text with formatting has marks in it, see src/c/rich.c. For a picture it is the caption.
+  var text = m.rich && (!m.picture || box) ? clean(m.rich, true, true) : clean(m.picture && box ? m.picture.caption : m.text, true);
+  var size = m.picture && box ? pictureSize(m.picture, box) : { w: 0, h: 0 };
+  return [m.id, (m.own ? Flag.OWN : 0) | (m.unread ? Flag.UNREAD : 0) | (m.reply ? Flag.REPLY : 0), Math.floor(m.at / 1000),
+    truncateUtf8(clean(m.sender), SENDER_LEN - 1), truncateUtf8(text, TEXT_LEN - 1), truncateUtf8(clean(m.reactions || ''), REACTIONS_LEN - 1), size.w, size.h];
+}
+
+// What the message with this number replies to. Without a message: failed is 1 if it is gone, 2 without a connection.
+function encodeOriginal(id, message, failed) {
+  return [{ Type: Type.ORIGINAL, Id: id, Flags: failed || 0, Text: message ? messageFields(message).join(FIELD_SEP) + RECORD_SEP : '' }];
+}
+
 function encodeChat(chat, incoming, limit, box) {
   var flags = (chat.dm ? Flag.DM : 0) | (incoming ? Flag.INCOMING : 0) | (incoming && chat.quiet ? Flag.QUIET : 0) | (chat.unread ? Flag.UNREAD : 0);
   var records = chat.messages.slice(-(limit || MAX_MESSAGES)).map(function (m) {
-    // Text with formatting has marks in it, see src/c/rich.c. For a picture it is the caption.
-    var text = m.rich && (!m.picture || box) ? clean(m.rich, true, true) : clean(m.picture && box ? m.picture.caption : m.text, true);
-    var size = m.picture && box ? pictureSize(m.picture, box) : { w: 0, h: 0 };
-    return [m.id, (m.own ? Flag.OWN : 0) | (m.unread ? Flag.UNREAD : 0), Math.floor(m.at / 1000), truncateUtf8(clean(m.sender), SENDER_LEN - 1),
-      truncateUtf8(text, TEXT_LEN - 1), truncateUtf8(clean(m.reactions || ''), REACTIONS_LEN - 1), size.w, size.h];
+    return messageFields(m, box);
   });
   // If the watch hasn't enough room for the texts, the oldest ones stay away
   var room = limit && limit < MAX_MESSAGES ? SMALL_TEXTS_LEN : TEXTS_LEN, first = records.length;
@@ -209,5 +219,5 @@ module.exports = {
   Type: Type, Cmd: Cmd, Status: Status, Flag: Flag, CHUNK_BYTES: CHUNK_BYTES, OPTION_LEN: OPTION_LEN,
   clean: clean, utf8Length: utf8Length, truncateUtf8: truncateUtf8, encodeChunks: encodeChunks,
   pictureSize: pictureSize, encodePicture: encodePicture, encodePhoto: encodePhoto, fromBase64: fromBase64,
-  encodeChats: encodeChats, encodeChat: encodeChat, encodeFound: encodeFound, encodeOptions: encodeOptions, MessageQueue: MessageQueue
+  encodeChats: encodeChats, encodeChat: encodeChat, encodeOriginal: encodeOriginal, encodeFound: encodeFound, encodeOptions: encodeOptions, MessageQueue: MessageQueue
 };

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -52,6 +53,7 @@ type Message struct {
 	At        int64    `json:"at"`
 	Reactions string   `json:"reactions,omitempty"`
 	Picture   *Picture `json:"picture,omitempty"`
+	Reply     bool     `json:"reply,omitempty"` // to another message, see original
 }
 
 var words = map[string]map[string]string{
@@ -318,9 +320,54 @@ func (a *Account) readable(ctx context.Context, room id.RoomID, evts []*database
 			re = append(re, key)
 		}
 		out = append(out, Message{ID: int64(evt.RowID), Own: evt.Sender == a.User, Sender: names[evt.Sender],
-			Text: shorten(text, 1000), Rich: shorten(rich, 1000), At: evt.Timestamp.UnixMilli(), Reactions: strings.Join(re, ""), Picture: picture})
+			Text: shorten(text, 1000), Rich: shorten(rich, 1000), At: evt.Timestamp.UnixMilli(), Reactions: strings.Join(re, ""), Picture: picture, Reply: repliesTo(evt) != ""})
 	}
 	return out
+}
+
+// repliesTo finds the message that another one replies to. Every message in a thread names one for apps that don't know
+// threads, that is no reply. An edited message still says it only in its first version.
+func repliesTo(evt *database.Event) id.EventID {
+	content := evt.Content
+	if evt.Decrypted != nil {
+		content = evt.Decrypted
+	}
+	var c struct {
+		RelatesTo *event.RelatesTo `json:"m.relates_to"`
+	}
+	if json.Unmarshal(content, &c) != nil {
+		return ""
+	}
+	return c.RelatesTo.GetNonFallbackReplyTo()
+}
+
+// original returns the message that another one replies to, however old it is.
+func (a *Account) original(ctx context.Context, room id.RoomID, msg int64) (*Message, error) {
+	ctx, cancel := context.WithTimeout(a.ctx(ctx), 20*time.Second)
+	defer cancel()
+	evt, err := a.cli.DB.Event.GetByRowID(ctx, database.EventRowID(msg))
+	if err != nil {
+		return nil, err
+	} else if evt == nil || evt.RoomID != room {
+		return nil, errNotFound
+	}
+	to := repliesTo(evt)
+	if to == "" {
+		return nil, errNotFound
+	}
+	first, err := a.cli.GetEvent(ctx, room, to)
+	if errors.Is(err, mautrix.MNotFound) || errors.Is(err, mautrix.MForbidden) {
+		return nil, errNotFound
+	} else if err != nil {
+		return nil, err
+	} else if first == nil || first.RoomID != room {
+		return nil, errNotFound
+	}
+	out := a.readable(ctx, room, []*database.Event{first}, map[id.UserID]string{}, 1, a.b.store.settings(a.User).Lang)
+	if len(out) == 0 {
+		return nil, errNotFound // deleted
+	}
+	return &out[0], nil
 }
 
 // markRead marks a chat as read, up to the last message the watch had. With 0 that is everything.

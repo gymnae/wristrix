@@ -111,16 +111,33 @@ func TestDemo(t *testing.T) {
 		people[q.Get("who")].show(t, rooms[q.Get("room")], landscape(width, height), q.Get("text"))
 		fmt.Fprintln(w, "ok")
 	})
+	// The newest message in a chat, or the newest one with these words in it
+	find := func(who *phone, room id.RoomID, words string) (newest *database.Event) {
+		for _, evt := range who.timeline(room) {
+			if text := describe(evt, "en"); text != "" && strings.Contains(text, words) && (newest == nil || evt.Timestamp.After(newest.Timestamp.Time)) {
+				newest = evt
+			}
+		}
+		return
+	}
+	// Somebody replies to the message with the words in "to"
+	mux.HandleFunc("/demo/reply", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		who, room := people[q.Get("who")], rooms[q.Get("room")]
+		to := find(who, room, q.Get("to"))
+		if to == nil {
+			http.Error(w, "no message", http.StatusNotFound)
+			return
+		}
+		must(who.Send(t.Context(), room, event.EventMessage, &event.MessageEventContent{MsgType: event.MsgText, Body: q.Get("text"),
+			RelatesTo: (&event.RelatesTo{}).SetReplyTo(to.ID)}, false, true))
+		fmt.Fprintln(w, "ok")
+	})
 	// Somebody reacts to the newest message in a chat
 	mux.HandleFunc("/demo/react", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		who, room := people[q.Get("who")], rooms[q.Get("room")]
-		var newest *database.Event
-		for _, evt := range who.timeline(room) {
-			if describe(evt, "en") != "" && (newest == nil || evt.Timestamp.After(newest.Timestamp.Time)) {
-				newest = evt
-			}
-		}
+		newest := find(who, room, "")
 		if newest == nil {
 			http.Error(w, "no message", http.StatusNotFound)
 			return
@@ -165,6 +182,11 @@ func TestDemo(t *testing.T) {
 		evts := who.timeline(rooms[r.URL.Query().Get("room")])
 		for i := len(evts) - 1; i >= 0; i-- {
 			if text := describe(evts[i], "en"); text != "" {
+				if to := repliesTo(evts[i]); to != "" {
+					if first, _ := who.DB.Event.GetByID(r.Context(), evts[i].RoomID, to); first != nil {
+						text += " (reply to: " + describe(first, "en") + ")"
+					}
+				}
 				fmt.Fprintf(w, "%s: %s\n", evts[i].Sender.Localpart(), text)
 			} else if evts[i].Type == "m.reaction" {
 				fmt.Fprintf(w, "%s reacted %s\n", evts[i].Sender.Localpart(), evts[i].Content)

@@ -225,6 +225,24 @@ static void prv_messages(int32_t chat, const char *p, int index, int count) {
   }
 }
 
+static void prv_original(int32_t message, int failed, const char *p) {
+  uint32_t flags, at;
+  char sender[SENDER_LEN];
+  if (failed || !*p) {
+    original_received(message, failed == 1 ? S_GONE : S_OFFLINE, false, 0, "", NULL, 0);
+    return;
+  }
+  p = prv_number(p, &flags);  // its own number, which nobody needs
+  p = prv_number(p, &flags);
+  p = prv_number(p, &at);
+  p = prv_field(p, sender, sizeof(sender));
+  size_t length = 0;
+  while (p[length] && p[length] != FIELD_SEP && p[length] != RECORD_SEP) {
+    length++;
+  }
+  original_received(message, S_GONE, flags & FLAG_OWN, at, sender, p, length);
+}
+
 static void prv_received(DictionaryIterator *iter, void *context) {
   const Tuple *t = dict_find(iter, MESSAGE_KEY_Text);
   const char *text = t && t->type == TUPLE_CSTRING ? t->value->cstring : "";
@@ -283,6 +301,9 @@ static void prv_received(DictionaryIterator *iter, void *context) {
       photo_received(prv_int(iter, MESSAGE_KEY_Op), index, count, data ? data->value->data : NULL, data ? data->length : 0);
       break;
     }
+    case TYPE_ORIGINAL:
+      prv_original(id, flags, text);
+      break;
     case TYPE_HOLD:
       stay();
       break;
@@ -327,6 +348,10 @@ void comm_send(int32_t chat, int32_t op, int32_t answer_to, const char *text) {
 
 void comm_find(const char *said) {
   prv_enqueue(CMD_FIND, 0, 0, 0, said);
+}
+
+void comm_original(int32_t chat, int32_t message) {
+  prv_enqueue(CMD_ORIGINAL, chat, 0, message, NULL);
 }
 
 void comm_react(int32_t chat, int32_t op, int32_t message, const char *emoji) {

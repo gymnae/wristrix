@@ -215,4 +215,53 @@ func TestPeople(t *testing.T) {
 	if code, _ := page.do("POST", chat+"/send", token, map[string]any{"op": "watch-reply-2", "text": "x", "msg": 1, "reply": true}, nil); code != 404 {
 		t.Error("answer to a message of another chat:", code)
 	}
+
+	// Read what a message replies to, also when that is no longer among the newest messages
+	original := func(msg int64) (m Message, code int) {
+		code, _ = page.do("GET", fmt.Sprintf("%s/original/%d", chat, msg), token, nil, &m)
+		return
+	}
+	last := func(text string) (m Message) {
+		until(t, text+" arrives", func() bool {
+			view := ChatView{}
+			page.ok("GET", chat, token, nil, &view)
+			m = view.Messages[len(view.Messages)-1]
+			return m.Text == text
+		})
+		return
+	}
+	if m := last("Friday"); !m.Reply {
+		t.Error("the answer is not marked as a reply")
+	} else if got, code := original(m.ID); code != 200 || got.Text != "Which day?" || got.Own {
+		t.Errorf("original: %d %+v", code, got)
+	}
+	answer := func(to id.EventID, text string) {
+		must(clara.Send(t.Context(), room, event.EventMessage, &event.MessageEventContent{MsgType: event.MsgText, Body: text,
+			RelatesTo: (&event.RelatesTo{}).SetReplyTo(to)}, false, true))
+	}
+	for i := range 25 {
+		clara.say(t, room, fmt.Sprint("Line ", i))
+	}
+	answer(first.ID, "Still this")
+	m := last("Still this")
+	// As on a bridge that has only the end of the chat
+	must(a.cli.DB.Exec(t.Context(), `DELETE FROM timeline WHERE event_rowid IN (SELECT rowid FROM event WHERE event_id = $1)`, first.ID))
+	must(a.cli.DB.Exec(t.Context(), `DELETE FROM event WHERE event_id = $1`, first.ID))
+	if got, code := original(m.ID); code != 200 || got.Text != "Which day?" || got.Sender != "Clara Schäfer 🌻" {
+		t.Errorf("old original: %d %+v", code, got)
+	}
+	plain := clara.say(t, room, "No reply")
+	if m = last("No reply"); m.Reply {
+		t.Error("an ordinary message is marked as a reply")
+	} else if _, code := original(m.ID); code != 404 {
+		t.Error("original of an ordinary message:", code)
+	}
+	answer(plain.ID, "Never mind")
+	m = last("Never mind")
+	must(clara.Client.RedactEvent(t.Context(), room, plain.ID))
+	until(t, "a deleted original is gone", func() bool { _, code := original(m.ID); return code == 404 })
+	answer("$nowhere", "To nothing")
+	if _, code := original(last("To nothing").ID); code != 404 {
+		t.Error("original that does not exist:", code)
+	}
 }

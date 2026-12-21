@@ -98,6 +98,26 @@ func TestDescribe(t *testing.T) {
 	}
 }
 
+func TestRepliesTo(t *testing.T) {
+	for content, want := range map[string]id.EventID{
+		`{"body":"a"}`: "",
+		`{"body":"a","m.relates_to":{"m.in_reply_to":{"event_id":"$x"}}}`:                                                              "$x",
+		`{"body":"a","m.relates_to":{"rel_type":"m.thread","event_id":"$t","is_falling_back":true,"m.in_reply_to":{"event_id":"$x"}}}`: "",
+		`{"body":"a","m.relates_to":{"rel_type":"m.thread","event_id":"$t","m.in_reply_to":{"event_id":"$x"}}}`:                        "$x",
+		`{"body":"a","m.relates_to":"nonsense"}`:                                                                                       "",
+	} {
+		evt := &database.Event{Type: event.EventMessage.Type, Content: json.RawMessage(content)}
+		if got := repliesTo(evt); got != want {
+			t.Errorf("%s: %q", content, got)
+		}
+		evt = &database.Event{Type: event.EventEncrypted.Type, Content: json.RawMessage(`{}`), Decrypted: json.RawMessage(content),
+			LastEditRef: &database.Event{Content: json.RawMessage(`{"m.new_content":{"body":"b"}}`)}}
+		if got := repliesTo(evt); got != want {
+			t.Errorf("edited, %s: %q", content, got)
+		}
+	}
+}
+
 func TestFormatting(t *testing.T) {
 	show := strings.NewReplacer("\x01", "{b}", "\x02", "{i}", "\x03", "{s}", "\x04", "{u}", "\x05", "{c}", "\x06", "{q}", "\x07", "{p}", "\x08", "{>}")
 	for in, want := range map[string][2]string{

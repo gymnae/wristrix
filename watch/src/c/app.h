@@ -11,11 +11,18 @@
 #define DETAIL_LEN 64
 #define MAX_CHATS 30     // favourites and the 20 most recent
 #define MAX_MESSAGES PBL_IF_COLOR_ELSE(20, 12)  // the watches with colour have twice the memory, see index.js
-#define TEXTS_LEN PBL_IF_COLOR_ELSE(7000, 4800)  // all texts of a chat, see protocol.js
+#define TEXTS_LEN PBL_IF_COLOR_ELSE(7000, 4400)  // all texts of a chat, see protocol.js
 #define MAX_FOUND 8
 #define MAX_OPTIONS 10
 
 #define BIG (PBL_DISPLAY_WIDTH >= 200)
+
+// The screen of a chat, and of a single message: a bar with a name, then text
+#define HEAD_FONT PBL_IF_ROUND_ELSE(FONT_KEY_GOTHIC_18_BOLD, BIG ? FONT_KEY_GOTHIC_24_BOLD : FONT_KEY_GOTHIC_18_BOLD)
+#define HEAD_H PBL_IF_ROUND_ELSE(36, BIG ? 32 : 24)
+#define FOOT PBL_IF_ROUND_ELSE(24, 0)  // what Down does, as in the notifications of the system
+#define VIEW_H (PBL_DISPLAY_HEIGHT - HEAD_H - FOOT)
+#define FLOW 13               // between text and the edge of a round screen
 
 typedef enum {  // phone -> watch
   TYPE_STATUS = 1,     // Flags: Status, Lang, Text
@@ -32,6 +39,7 @@ typedef enum {  // phone -> watch
   TYPE_HOLD = 12,      // the settings are open on the phone, which needs the app running
   TYPE_READ = 13,      // the last CMD_READ has been dealt with
   TYPE_PHOTO = 14,     // Op: the request, Index and Count in bytes, Data. Count 0: it can't be shown
+  TYPE_ORIGINAL = 15,  // Id: the reply, Flags: 1 = it is gone, 2 = no connection, Text: a record as in TYPE_MESSAGES
 } Type;
 
 typedef enum {  // watch -> phone
@@ -45,11 +53,13 @@ typedef enum {  // watch -> phone
   CMD_PICTURE = 8,  // Id, Msg, Op: size
   CMD_PHOTO = 9,  // Id, Msg, Op: number of the request, Text: size of the whole photo and the part to send. Empty: nothing more
   CMD_LIST = 10,  // back from a chat to the list, which was not kept up to date meanwhile
+  CMD_ORIGINAL = 11,  // Id, Msg: the reply. What does it reply to?
 } Command;
 
 typedef enum { STATUS_OK = 0, STATUS_OFFLINE = 1, STATUS_SIGNED_OUT = 2, STATUS_LOADING = 3 } Status;
 
 enum { FLAG_DM = 1, FLAG_OWN = 2, FLAG_INCOMING = 4, FLAG_UNREAD = 8, FLAG_FAVOURITE = 16,
+  FLAG_REPLY = 64,     // to another message
   FLAG_QUIET = 32 };  // with FLAG_INCOMING: no vibration, the wearer has been told about it
 
 typedef struct {
@@ -121,7 +131,7 @@ void cache_save(void);
 
 typedef enum {
   S_LOADING, S_NO_PHONE, S_OFFLINE, S_SIGNED_OUT, S_PAIR, S_YOU, S_SENDING, S_SENT, S_NOT_SENT, S_NO_CHATS,
-  S_EMPTY, S_FAVOURITES, S_RECENT, S_NEW, S_WHO, S_SEARCHING, S_NOBODY, S_CHOOSE, S_SPEAK, S_TYPE, S_SEND, S_QUICK, S_ANSWER, S_START, S_PHOTO, S_VIEW, S_NO_PICTURE, S_SETUP, S_COUNT
+  S_EMPTY, S_FAVOURITES, S_RECENT, S_NEW, S_WHO, S_SEARCHING, S_NOBODY, S_CHOOSE, S_SPEAK, S_TYPE, S_SEND, S_QUICK, S_REPLY, S_SHOW_ORIGINAL, S_ORIGINAL, S_GONE, S_START, S_PHOTO, S_VIEW, S_NO_PICTURE, S_SETUP, S_COUNT
 } StringId;
 const char *str(StringId id);
 void set_lang(int lang);  // 0 = English, 1 = German
@@ -186,6 +196,7 @@ void comm_read(int32_t chat, int32_t message);
 bool comm_reading(void);  // the phone has not confirmed the last comm_read yet
 void comm_picture(int32_t chat, int32_t message, int w, int h);
 void comm_photo(int32_t chat, int32_t message, int32_t request, const char *what);
+void comm_original(int32_t chat, int32_t message);
 void comm_react(int32_t chat, int32_t op, int32_t message, const char *emoji);
 
 // --- main.c: what happens when something arrives ---
@@ -231,8 +242,14 @@ void photo_received(int32_t request, int index, int count, const uint8_t *data, 
 bool photo_window_open(void);
 
 void options_window_push(const Options *options, void (*picked)(const char *text));
-// What can be done with one message: look at its photo, speak an answer, pick a quick reply, or react
-void actions_window_push(int32_t chat, const Message *message, bool newest);
+// What can be done with one message: look at its photo or at what it replies to, write to the chat, reply to it, or react
+void actions_window_push(int32_t chat, const Message *message);
+
+void original_window_push(int32_t chat, int32_t message);  // what this message replies to
+// Without a text: failed says why
+void original_received(int32_t message, StringId failed, bool own, uint32_t at, const char *sender, const char *text, size_t length);
+void original_unreachable(void);
+bool original_window_open(void);
 
 void find_start(void);  // ask for a name
 void find_results(const Found *found, int count, bool failed);

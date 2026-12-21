@@ -47,7 +47,7 @@ void on_read(void) {
 
 static void prv_idle(void *data) {
   s_idle = NULL;
-  if (!prv_busy() || photo_window_open() || reply_typing_forgotten()) {
+  if (!prv_busy() || photo_window_open() || original_window_open() || reply_typing_forgotten()) {
     leave();
   } else {
     s_idle = app_timer_register(IDLE_MS, prv_idle, NULL);  // busy replying
@@ -196,6 +196,8 @@ void on_send_failed(Command cmd) {
     chat_window_note(str(S_NO_PHONE));
   } else if (cmd == CMD_PICTURE) {
     picture_unreachable();
+  } else if (cmd == CMD_ORIGINAL) {
+    original_unreachable();
   } else if (cmd == CMD_READ) {
     on_read();
   }
